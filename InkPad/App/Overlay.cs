@@ -16,7 +16,7 @@ public enum OverlayMode { Hidden, View, Draw }
 public class Overlay : Window
 {
     readonly Editor _ed; readonly Settings _set; readonly InkCanvas _canvas; readonly Border _bar; readonly Shade _shade = new();
-    nint _game, _hwnd;
+    readonly Button _next; nint _game, _hwnd; PixelRect _on;
     public OverlayMode Mode { get; private set; }
     public event Action? ModeChanged;
     public event Action<string>? Problem;
@@ -27,8 +27,9 @@ public class Overlay : Window
         Title = "InkPad overlay"; WindowDecorations = WindowDecorations.None; CanResize = false; ShowInTaskbar = false; ShowActivated = false; Topmost = true;
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent]; Background = Brushes.Transparent; WindowStartupLocation = WindowStartupLocation.Manual;
         _canvas = new InkCanvas(ed, picture, overlay: true);
+        _next = Ui.Button("Next monitor", NextMonitor, "", "Move the overlay to your next monitor and keep it there");
         _bar = new Border { Background = Ui.Panel, CornerRadius = new(10), Padding = new(4), Margin = new(0, 14, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, BoxShadow = BoxShadows.Parse("0 4 18 0 #80000000"),
-            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { new ToolBar(ed), Ui.Button("Done", () => Set(OverlayMode.View), "go") } } };
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { new ToolBar(ed), _next, Ui.Button("Done", () => Set(OverlayMode.View), "go") } } };
         Content = new Panel { Children = { _shade, _canvas, _bar } };
         KeyDown += (_, e) =>
         {
@@ -53,18 +54,18 @@ public class Overlay : Window
 
     void Apply(OverlayMode m, OverlayMode was)
     {
-        _bar.IsVisible = m == OverlayMode.Draw; _shade.Opacity = m == OverlayMode.Draw ? 1 : 0; Restyle();
+        _next.IsVisible = Target.Monitors(this).Count > 1; _bar.IsVisible = m == OverlayMode.Draw; _shade.Opacity = m == OverlayMode.Draw ? 1 : 0; Restyle();
         if (!OperatingSystem.IsWindows()) { if (m == OverlayMode.Hidden) Hide(); else Show(); return; }
 
         var front = Native.GetForegroundWindow(); if (front != _hwnd) _game = front;
         if (m == OverlayMode.Hidden) { Hide(); if (was == OverlayMode.Draw) BackToGame(); return; }
 
-        // Cover the monitor the game is on. Avalonia sizes windows in scaled units, Windows in real pixels.
-        var r = Native.MonitorOf(_game);
+        // Look again each time it opens, or when you press a hotkey from another program, in case the game has moved.
+        var pick = was == OverlayMode.Hidden || front != _hwnd ? Target.Now(this, _set.OverlayScreen) : null; var r = pick?.Where.Area ?? _on;
         if (was == OverlayMode.Hidden)
         {
-            Position = new PixelPoint(r.Left, r.Top);
-            double scale = Screens.ScreenFromPoint(Position)?.Scaling ?? 1; Width = r.Width / scale; Height = r.Height / scale;
+            // Avalonia sizes windows in scaled units, Windows in real pixels.
+            Position = r.Position; double scale = Screens.ScreenFromPoint(Position)?.Scaling ?? 1; Width = r.Width / scale; Height = r.Height / scale;
             Show();
             if (_hwnd == 0)
             {
@@ -72,13 +73,30 @@ public class Overlay : Window
                 // Avalonia rewrites the window's style now and then. This puts our part back every time it does.
                 Win32Properties.AddWindowStylesCallback(this, (style, ex) => OperatingSystem.IsWindows() ? (style, Native.OverlayStyle(ex, Mode != OverlayMode.Draw)) : (style, ex));
             }
-            Native.Cover(_hwnd, r); ApplyPrivacy();
+            ApplyPrivacy();
         }
+        if (was == OverlayMode.Hidden || r != _on) Cover(r);
         bool ok = Native.SetClickThrough(_hwnd, m == OverlayMode.View);
-        Log.Write($"overlay {m}: window {_hwnd:x}, monitor {r.Left},{r.Top} {r.Width}x{r.Height}, scaling {RenderScaling}, transparency {ActualTransparencyLevel}, click-through set {ok}");
+        Log.Write($"overlay {m}: window {_hwnd:x}, monitor {pick?.Where.Name} {r.X},{r.Y} {r.Width}x{r.Height}, game {pick?.Game ?? "none"}, scaling {RenderScaling}, transparency {ActualTransparencyLevel}, click-through set {ok}");
         if (!ok) Problem?.Invoke("Windows refused to make the overlay click-through. Details are in log.txt.");
         if (m == OverlayMode.Draw) { Activate(); _canvas.Focus(); } // taking focus makes games let go of the mouse
         else if (was == OverlayMode.Draw) BackToGame();
+    }
+
+    // Moving to a monitor with different scaling makes Windows suggest a new size a moment later, so it's set again after that.
+    void Cover(PixelRect r)
+    {
+        _on = r; if (!OperatingSystem.IsWindows() || _hwnd == 0) return; Native.Cover(_hwnd, r);
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (OperatingSystem.IsWindows() && _on == r && Mode != OverlayMode.Hidden) Native.Cover(_hwnd, r); }, Avalonia.Threading.DispatcherPriority.Background);
+    }
+
+    // Call after the choice of monitor changes, so an open overlay goes there straight away.
+    public void Follow() { if (Mode != OverlayMode.Hidden && Target.Now(this, _set.OverlayScreen) is { } p && p.Where.Area != _on) Cover(p.Where.Area); }
+
+    void NextMonitor()
+    {
+        var all = Target.Monitors(this); if (all.Count < 2) return; int at = all.ToList().FindIndex(m => m.Area == _on);
+        _canvas.FinishTyping(); _set.OverlayScreen = all[(at + 1) % all.Count].Key; _set.Save(); Follow(); ModeChanged?.Invoke();
     }
 
     void BackToGame() { if (OperatingSystem.IsWindows() && _game != 0 && Native.IsWindow(_game)) Native.SetForegroundWindow(_game); }

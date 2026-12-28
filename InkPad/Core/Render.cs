@@ -102,29 +102,51 @@ public static class InkVideo
     }
 }
 
-// The pictures behind the light Fusion export. Each ink gets a 1920 x 1080 panel, stacked top to bottom in one PNG.
-//   Red: when the pen reaches this pixel.   Green: how far inside the ink it is.
+// The picture the Fusion nodes read. Strokes go into layers so that inside one layer no color crosses another. That way the
+// whole layer can be colored in once and then shown bit by bit, however many colors it has. Most pages need one to three.
+// Every panel is one ink in one layer: red says when the pen gets to a pixel, green how far the pixel is inside the ink's edge.
 public static class InkMap
 {
-    public const double Range = 12;
+    public const double Range = 12; const int Most = 4;
+    public record Plan(List<(bool Marker, string Hex)> Inks, List<(int Layer, int Ink)> Panels);
 
-    public static List<(bool Marker, string Hex)> Save(string file, IReadOnlyList<Stroke> strokes, bool even)
+    // Panels run down, then across. One tall column could be more pixels high than a graphics card accepts.
+    public static (int Across, int Down) Grid(int panels) => ((panels + 7) / 8, Math.Min(8, panels));
+
+    // Red runs from .9 (first) down to .1 (last), which leaves room either side for the reveal's soft edge.
+    public static double Red(double when) => .9 - .8 * when;
+
+    public static Plan Save(string file, IReadOnlyList<Stroke> strokes, bool even)
     {
-        const int w = 1920, h = 1080; var at = Timing.Of(strokes, even).At;
+        const int w = 1920, h = 1080, size = w * h; var at = Timing.Of(strokes, even).At;
         var inks = strokes.Select(s => (s.Marker, s.Color)).Distinct().OrderByDescending(k => k.Marker).ToList();
-        var when = new float[w * h * inks.Count]; var deep = new float[when.Length]; Array.Fill(deep, -99); Array.Fill(when, 1);
-        for (int i = 0; i < strokes.Count; i++)
+        var topLayer = new sbyte[size]; Array.Fill(topLayer, (sbyte)-1); var topInk = new byte[size];
+        var deep = new SortedDictionary<(int Layer, int Ink), float[]>(); var layers = new List<(float[] When, float[] Deep)>();
+        // Highlighter lies under everything, whenever it was drawn.
+        foreach (int i in Enumerable.Range(0, strokes.Count).OrderByDescending(i => strokes[i].Marker))
         {
-            var s = strokes[i]; int panel = inks.IndexOf((s.Marker, s.Color)) * w * h; var p = InkPixels.Of(s, w, h, 1, Range);
+            var s = strokes[i]; int ink = inks.IndexOf((s.Marker, s.Color)), layer = 0; var p = InkPixels.Of(s, w, h, 1, Range);
+            for (int j = 0; j < p.At.Length; j++) if (p.Cover[j] > -.5f && topLayer[p.At[j]] is >= 0 and var t) layer = Math.Max(layer, topInk[p.At[j]] == ink ? t : t + 1);
+            layer = Math.Min(layer, Most - 1);
+            while (layers.Count <= layer) { var a = new float[size]; Array.Fill(a, 1); var b = new float[size]; Array.Fill(b, -99); layers.Add((a, b)); }
+            if (!deep.TryGetValue((layer, ink), out var mine)) { mine = new float[size]; Array.Fill(mine, -99); deep[(layer, ink)] = mine; }
+            var (when, all) = layers[layer];
             for (int j = 0; j < p.At.Length; j++)
             {
-                int q = panel + p.At[j]; float t = (float)(at[i].Start + at[i].Length * p.When[j]), d = p.Cover[j], o = deep[q];
+                int q = p.At[j]; float t = (float)(at[i].Start + at[i].Length * p.When[j]), d = p.Cover[j], o = all[q];
                 if (o < -.5f ? d > o : d > -.5f && t < when[q]) when[q] = t;
-                if (d > o) deep[q] = d;
+                if (d > o) all[q] = d; if (d > mine[q]) mine[q] = d;
+                if (d > -.5f) { topLayer[q] = (sbyte)layer; topInk[q] = (byte)ink; }
             }
         }
-        Png16.Save(file, w, h * inks.Count, (i, c) => c switch { 0 => when[i] * .99, 1 => .5 + Math.Clamp(deep[i], -Range, Range) / (2 * Range), _ => 0 });
-        return inks;
+        var panels = deep.Keys.ToList(); var pages = panels.Select(k => (layers[k.Layer].When, Deep: deep[k])).ToArray();
+        var (across, down) = Grid(panels.Count);
+        Png16.Save(file, w * across, h * down, (i, c) =>
+        {
+            int x = i % (w * across), y = i / (w * across), panel = x / w * down + y / h, q = y % h * w + x % w; if (panel >= pages.Length) return c == 0 ? .1 : 0;
+            var (when, d) = pages[panel]; return c switch { 0 => Red(when[q]), 1 => .5 + Math.Clamp(d[q], -Range, Range) / (2 * Range), _ => 0 };
+        });
+        return new(inks, panels);
     }
 }
 

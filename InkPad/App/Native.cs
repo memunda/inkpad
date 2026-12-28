@@ -10,7 +10,6 @@ public static unsafe partial class Native
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; public readonly int Width => Right - Left; public readonly int Height => Bottom - Top; }
     [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)] struct MSG { public nint Hwnd; public uint Message; public nuint W; public nint L; public uint Time; public POINT Pt; public uint Private; }
-    [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int Size; public RECT Monitor, Work; public uint Flags; }
     [StructLayout(LayoutKind.Sequential)] struct BITMAPINFO { public int Size, Width, Height; public short Planes, BitCount; public int Compression, SizeImage, XPels, YPels, ClrUsed, ClrImportant, Colors; }
 
     [LibraryImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool RegisterHotKey(nint hwnd, int id, uint mods, uint vk);
@@ -28,8 +27,17 @@ public static unsafe partial class Native
     [LibraryImport("user32.dll")] public static partial nint GetForegroundWindow();
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool SetForegroundWindow(nint hwnd);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool IsWindow(nint hwnd);
-    [LibraryImport("user32.dll")] private static partial nint MonitorFromWindow(nint hwnd, uint flags);
-    [LibraryImport("user32.dll", EntryPoint = "GetMonitorInfoW")] private static partial int GetMonitorInfo(nint monitor, MONITORINFO* info);
+    [LibraryImport("user32.dll")] private static partial nint GetTopWindow(nint parent);
+    [LibraryImport("user32.dll", EntryPoint = "GetWindow")] private static partial nint NextWindow(nint hwnd, uint which);
+    [LibraryImport("user32.dll")] private static partial int IsWindowVisible(nint hwnd);
+    [LibraryImport("user32.dll")] private static partial int IsIconic(nint hwnd);
+    [LibraryImport("user32.dll")] private static partial int GetWindowRect(nint hwnd, RECT* r);
+    [LibraryImport("user32.dll")] private static partial uint GetWindowThreadProcessId(nint hwnd, uint* process);
+    [LibraryImport("user32.dll", EntryPoint = "GetWindowTextW")] private static partial int GetWindowText(nint hwnd, char* text, int max);
+    [LibraryImport("dwmapi.dll")] private static partial int DwmGetWindowAttribute(nint hwnd, uint what, void* value, uint size);
+    [LibraryImport("kernel32.dll")] private static partial nint OpenProcess(uint access, int inherit, uint id);
+    [LibraryImport("kernel32.dll")] private static partial int CloseHandle(nint handle);
+    [LibraryImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW")] private static partial int QueryFullProcessImageName(nint process, uint flags, char* name, uint* size);
 
     [LibraryImport("user32.dll")] private static partial nint GetDC(nint hwnd);
     [LibraryImport("user32.dll")] private static partial int ReleaseDC(nint hwnd, nint dc);
@@ -62,16 +70,28 @@ public static unsafe partial class Native
         return ((uint)GetWindowLongPtr(hwnd, ExStyle) & Transparent) != 0 == on;
     }
 
-    public static void Cover(nint hwnd, RECT r) => SetWindowPos(hwnd, -1, r.Left, r.Top, r.Width, r.Height, 0x0010);
+    public static void Cover(nint hwnd, Avalonia.PixelRect r) => SetWindowPos(hwnd, -1, r.X, r.Y, r.Width, r.Height, 0x0010);
 
     // Shows the window on the monitor but leaves it out of recordings and screenshots. Needs Windows 10 version 2004.
     public static bool HideFromCapture(nint hwnd, bool on) => SetWindowDisplayAffinity(hwnd, on ? 0x11u : 0u);
 
-    public static RECT MonitorOf(nint hwnd)
+    // ---- other programs' windows ----------------------------------------------------------------------------------
+    // Every window you could see, front to back, except our own. Asks only for the title, size and program file.
+    public static List<OpenWindow> OpenWindows()
     {
-        MONITORINFO i = default; i.Size = sizeof(MONITORINFO);
-        GetMonitorInfo(MonitorFromWindow(hwnd, 2), &i);
-        return i.Monitor;
+        var o = new List<OpenWindow>(); var front = GetForegroundWindow(); int turns = 0; char* text = stackalloc char[1024];
+        for (nint h = GetTopWindow(0); h != 0 && turns++ < 2000; h = NextWindow(h, 2))
+        {
+            RECT r; uint id; int cloaked = 0; uint ex = (uint)GetWindowLongPtr(h, ExStyle);
+            if (IsWindowVisible(h) == 0 || IsIconic(h) != 0 || (ex & (ToolWindow | Transparent)) != 0 || GetWindowRect(h, &r) == 0 || r.Width < 200 || r.Height < 150) continue;
+            if (DwmGetWindowAttribute(h, 14, &cloaked, 4) == 0 && cloaked != 0) continue; // hidden by Windows, such as on another virtual desktop
+            GetWindowThreadProcessId(h, &id); if (id == Environment.ProcessId) continue;
+            var title = new string(text, 0, GetWindowText(h, text, 1024)); if (title == "" && h != front) continue;
+            uint size = 1024; string program = ""; nint p = OpenProcess(0x1000, 0, id);
+            if (p != 0) { if (QueryFullProcessImageName(p, 0, text, &size) != 0) program = new string(text, 0, (int)size); CloseHandle(p); }
+            o.Add(new(h, title, program, new Avalonia.PixelRect(r.Left, r.Top, r.Width, r.Height), ((uint)GetWindowLongPtr(h, -16) & 0xC00000) == 0xC00000, h == front));
+        }
+        return o;
     }
 
     // ---- screenshot -----------------------------------------------------------------------------------------------

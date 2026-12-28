@@ -153,7 +153,7 @@ public class MainWindow : Window
         if (!OperatingSystem.IsWindows()) return;
         try
         {
-            var r = Native.MonitorOf(Native.GetForegroundWindow()); bool aside = await _overlay.StepAside();
+            if (Target.Now(this, _set.OverlayScreen) is not { } pick) return; var a = pick.Where.Area; var r = new Native.RECT { Left = a.X, Top = a.Y, Right = a.Right, Bottom = a.Bottom }; bool aside = await _overlay.StepAside();
             var name = Sheet.NewId() + ".png"; var size = new PixelSize(r.Width, r.Height);
             bool ok = await Task.Run(() =>
             {
@@ -385,7 +385,7 @@ public class MainWindow : Window
         try
         {
             bool even = Even; var file = NewExport(" map.png"); // ends in a letter, because Resolve reads trailing numbers as an image sequence
-            var inks = await Task.Run(() => InkMap.Save(file, l, even)); await Copy(Export.Fusion(file, inks, Secs, (double)Fps.Rate / Fps.Scale));
+            var plan = await Task.Run(() => InkMap.Save(file, l, even)); await Copy(Export.Fusion(file, plan, Secs, (double)Fps.Rate / Fps.Scale));
             Say("Copied. Paste in Fusion and connect InkNotes to MediaOut1.");
         }
         catch (Exception e) { Log.Write("fusion: " + e); Say("That couldn't be copied: " + e.Message); }
@@ -423,8 +423,11 @@ public class MainWindow : Window
         var priv = new CheckBox { IsChecked = _set.PrivateOverlay }; priv.IsCheckedChanged += (_, _) => { _set.PrivateOverlay = priv.IsChecked == true; _set.Save(); _overlay.ApplyPrivacy(); };
         var s = Stack("Settings", Ui.Text("Hotkeys", 16, null, true));
         foreach (var (h, n) in names) s.Children.Add(Ui.Row(n + (_taken.Contains(h) ? " (in use)" : ""), ChordButton(h)));
-        double[] reach = [0, 6, Curve.UsualSmooth, 18]; var smooth = Pick(Math.Max(0, Array.IndexOf(reach, _set.Smoothing)), "Off", "Light", "Normal", "Strong"); smooth.SelectionChanged += (_, _) => { _set.Smoothing = _ed.Smooth = reach[Math.Max(0, smooth.SelectedIndex)]; _set.Save(); };
-        s.Children.AddRange([Ui.Text("Click one, then press the new keys.", 13, Ui.Soft), Ui.Text("Drawing", 16, null, true), Ui.Row("Line smoothing", smooth), Ui.Text("Overlay", 16, null, true), Ui.Row("Ink strength", opacity), Ui.Row("Hide from recordings", priv), Ui.Text("You see the overlay, but OBS and screenshots don't.", 13, Ui.Soft), Ui.Text("Games need to run borderless or windowed for the overlay to show.", 13, Ui.Soft),
+        double[] reach = [6, Curve.UsualSmooth, 18]; var smooth = Pick(Math.Max(0, Array.IndexOf(reach, _set.Smoothing)), "Light", "Normal", "Strong"); smooth.SelectionChanged += (_, _) => { _set.Smoothing = _ed.Smooth = reach[Math.Max(0, smooth.SelectedIndex)]; _set.Save(); };
+        var all = Target.Monitors(this); var where = Pick(1 + all.ToList().FindIndex(m => m.Key == _set.OverlayScreen), all.Select(m => $"{m.Name}{(m.Main && all.Count > 1 ? " (main)" : "")}, {m.Area.Width} x {m.Area.Height}").Prepend("The game's monitor").ToArray()); where.Width = 190;
+        var found = Ui.Text("", 13, Ui.Soft); void Tell() { var p = Target.Now(this, _set.OverlayScreen); found.Text = p == null ? "" : p.Chosen ? "Stays there whatever you're playing. Screenshots come from there too." : p.Game != null ? $"Game found: {p.Game}{(all.Count > 1 ? $" ({p.Where.Name.ToLowerInvariant()})" : "")}" : "No game open right now. It looks again every time you open the overlay."; }
+        where.SelectionChanged += (_, _) => { _set.OverlayScreen = where.SelectedIndex > 0 ? all[where.SelectedIndex - 1].Key : ""; _set.Save(); _overlay.Follow(); Tell(); }; Tell();
+        s.Children.AddRange([Ui.Text("Click one, then press the new keys.", 13, Ui.Soft), Ui.Text("Drawing", 16, null, true), Ui.Row("Line smoothing", smooth), Ui.Text("Overlay", 16, null, true), Ui.Row("Show it on", where), found, Ui.Row("Ink strength", opacity), Ui.Row("Hide from recordings", priv), Ui.Text("You see the overlay, but OBS and screenshots don't.", 13, Ui.Soft), Ui.Text("Games need to run borderless or windowed for the overlay to show.", 13, Ui.Soft),
             Ui.Text("Files", 16, null, true), Ui.Button("Open notes folder", () => _ = Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(_lib.Root)), "wide"),
             Ui.Text("Version " + Updater.Version, 16, null, true), Ui.Text(_updater.Status, 13, Ui.Soft)]);
         if (_updater.Ready != null) s.Children.Add(Ui.Button("Install update", InstallUpdate, "wide")); else if (Updater.Repo != "") s.Children.Add(Ui.Button("Check for updates", () => _ = _updater.Check(), "wide"));

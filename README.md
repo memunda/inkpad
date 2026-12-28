@@ -16,6 +16,10 @@ Every push to `main` builds a new version and publishes its installer. The app c
 
 The repository has to stay public so the app can download updates without a password. Your notes are never in it.
 
+## Where the overlay shows
+
+It looks for your game and covers that monitor. If it can't find one, it uses the window you're in. To pin it to one monitor, use Settings > Overlay > Show it on, or press **Next monitor** on the overlay's toolbar. Screenshots come from the same monitor.
+
 ## Getting notes into DaVinci Resolve
 
 - **Copy for Resolve** is the one to style. Paste into Fusion's node area and connect `InkNotes` to `MediaOut1`. Color, thickness, softness and speed stay adjustable. If an Open File window appears, press Cancel. Keep the matching `map.png` in the exports folder, since the nodes read it. For smooth playback, turn on Playback > Render Cache > Smart.
@@ -51,6 +55,7 @@ In the app: V select, P pen, H highlighter, E eraser, T type, L line, A arrow, R
 | `Core/Library.cs` | Reading and saving the notes folder |
 | `App/Editor.cs` | The open notebook, tools, selection and undo |
 | `App/InkCanvas.cs` | The drawing surface |
+| `App/Target.cs` | Finds the game and picks the monitor |
 | `App/Overlay.cs` | The window over the game |
 | `App/Native.cs` | Direct calls to Windows: hotkeys, click-through, screenshots |
 | `App/Updater.cs` | Finds, checks and starts updates |

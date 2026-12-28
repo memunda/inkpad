@@ -203,7 +203,7 @@ public class InkCanvas : Canvas
         e.Pointer.Capture(this);
     }
 
-    Stroke Drawing() => new() { Id = "live", Color = _ed.Color, Width = _ed.PenWidth, Marker = _ed.Tool == Tool.Marker, Smooth = _ed.Smooth, Points = _drag!.Points.ToArray() };
+    Stroke Drawing() => new() { Id = "live", Color = _ed.Color, Width = _ed.PenWidth, Marker = _ed.Tool == Tool.Marker, Smooth = _ed.Smooth * Math.Clamp(Reach(1) / 1.2, .2, 1.4), Points = _drag!.Points.ToArray() };
 
     void Rub(Point q)
     {

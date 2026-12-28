@@ -25,6 +25,7 @@ public class Settings
 
     public Dictionary<Hot, Chord> Keys { get; set; } = new();
     public double OverlayOpacity { get; set; } = 1;
+    public string OverlayScreen { get; set; } = ""; // empty follows the game, otherwise the monitor's corner as "x,y"
     public bool PrivateOverlay { get; set; } = true;
     public double Smoothing { get; set; } = Core.Curve.UsualSmooth;
     public bool ObsOn { get; set; }
@@ -40,6 +41,7 @@ public class Settings
         try { s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(file), Library.Json) ?? new(); } catch { s = new(); }
         s._file = file; s.Keys ??= new();
         foreach (var (k, v) in Defaults) s.Keys.TryAdd(k, v);
+        if (s.Smoothing < 5) s.Smoothing = Core.Curve.UsualSmooth; // there used to be an Off
         s.OverlayOpacity = Math.Clamp(s.OverlayOpacity, .2, 1);
         return s;
     }
