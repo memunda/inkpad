@@ -1,0 +1,30 @@
+# Every push to main builds a new version and publishes its installer. The app finds it there and offers the update.
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      APP_VERSION: 0.3.${{ github.run_number }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: dotnet publish InkPad/InkPad.csproj -c Release -r win-x64 --self-contained -p:Version=$env:APP_VERSION -p:UpdateRepo=$env:GITHUB_REPOSITORY -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o publish
+      - name: Make the installer
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --version=6.4.3 -y --no-progress; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
+          & $iscc "/DAppVersion=$env:APP_VERSION" installer\InkPad.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Publish
+        run: gh release create "v$env:APP_VERSION" release\InkPadSetup.exe --title "InkPad $env:APP_VERSION" --generate-notes
