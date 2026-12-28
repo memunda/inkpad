@@ -29,23 +29,41 @@ public class Curve
     // Long sweeps come out clean, while corners and small loops keep their shape.
     // Everything here looks only a limited distance ahead, so ink well behind the pen never changes again.
     static readonly double[] Reaches = [5, 9, 15, 24, 38];
-    static List<(double X, double Y)> Smooth(List<(double X, double Y)> raw, double strength)
+    static List<(double X, double Y)> Smooth(List<(double X, double Y)> raw, double strength, bool calm)
     {
         double part = Math.Clamp(strength / UsualSmooth, .25, 1.6), step = Math.Min(2, 2 * part), room = Math.Max(.6, .28 * strength);
+        // A fast stroke has its points far apart, so the gaps are bent to follow the points around them. Straight gaps would
+        // leave flat spots that averaging near the pen is too short to hide.
+        var fine = new List<(double X, double Y)> { raw[0] };
+        for (int i = 1; i < raw.Count; i++)
+        {
+            var (a, b) = (raw[i - 1], raw[i]); double l = Dist(a, b);
+            if (l > 3)
+            {
+                var (ta, tb) = (Heading(raw, i - 1), Heading(raw, i)); int k = Math.Min(64, (int)Math.Ceiling(l / 2));
+                for (int m = 1; m < k; m++)
+                {
+                    double t = (double)m / k, t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = (t3 - 2 * t2 + t) * l, h2 = 3 * t2 - 2 * t3, h3 = (t3 - t2) * l;
+                    fine.Add((h0 * a.X + h1 * ta.X + h2 * b.X + h3 * tb.X, h0 * a.Y + h1 * ta.Y + h2 * b.Y + h3 * tb.Y));
+                }
+            }
+            fine.Add(b);
+        }
+        raw = fine;
         var e = new List<(double X, double Y)> { raw[0] }; double carry = 0;
         for (int i = 1; i < raw.Count; i++)
         {
-            double l = Dist(raw[i - 1], raw[i]), at = step - carry;
+            double l = Dist(raw[i - 1], raw[i]), at = step - carry; if (l < 1e-9) continue;
             while (at <= l) { double t = at / l; e.Add((raw[i - 1].X + (raw[i].X - raw[i - 1].X) * t, raw[i - 1].Y + (raw[i].Y - raw[i - 1].Y) * t)); at += step; }
             carry = l - (at - step);
         }
         if (Dist(e[^1], raw[^1]) > .01) e.Add(raw[^1]);
 
-        var line = e.ToArray(); int n = line.Length; var at0 = Averaged(line, Reaches[0] * part / step); var sets = new List<(double X, double Y)[]> { at0 };
+        var line = e.ToArray(); int n = line.Length; var at0 = Averaged(line, Reaches[0] * part / step, calm); var sets = new List<(double X, double Y)[]> { at0 };
         var level = new double[n]; var open = new double[n]; Array.Fill(open, 1);
         for (int k = 1; k < Reaches.Length; k++)
         {
-            var a = Averaged(line, Reaches[k] * part / step); sets.Add(a);
+            var a = Averaged(line, Reaches[k] * part / step, calm); sets.Add(a);
             for (int i = 0; i < n; i++) { open[i] *= Math.Clamp((1.3 * room - Dist(a[i], at0[i])) / (.6 * room), 0, 1); level[i] += open[i]; }
         }
         // Neighbouring parts have to agree on a distance, or the change between them would show as a bump.
@@ -62,17 +80,32 @@ public class Curve
     }
 
     // Averaging alone shrinks loops. Averaging the result again shows how much was lost, and that is put back.
-    static (double X, double Y)[] Averaged((double X, double Y)[] e, double sigma)
+    static (double X, double Y)[] Averaged((double X, double Y)[] e, double sigma, bool calm)
     {
-        var once = Average(e, sigma); var o = Average(once, sigma);
+        var once = Average(e, sigma, calm); var o = Average(once, sigma, calm);
         for (int i = 0; i < o.Length; i++) o[i] = (2 * once[i].X - o[i].X, 2 * once[i].Y - o[i].Y);
         return o;
+    }
+
+    // Which way the line runs through a point: the direction through its neighbours, leaning toward the closer one. At a sharp
+    // turn, and at the ends, there's no single direction, so that side stays straight.
+    static (double X, double Y) Heading(List<(double X, double Y)> p, int i)
+    {
+        if (i == 0 || i == p.Count - 1)
+        {
+            // The end bends as much as the gap before it did, so a circle keeps turning right up to the pen.
+            int k = i == 0 ? 1 : i - 1; var (u, v) = i == 0 ? (p[0], p[1]) : (p[k], p[i]); double l = Dist(u, v); if (l < 1e-9) return default; var d = ((v.X - u.X) / l, (v.Y - u.Y) / l);
+            if (p.Count < 3) return d; var h = Heading(p, k); double dot = d.Item1 * h.X + d.Item2 * h.Y; if (dot < .5) return d; var o = (X: 2 * dot * d.Item1 - h.X, Y: 2 * dot * d.Item2 - h.Y); return o;
+        }
+        var (a, q, b) = (p[i - 1], p[i], p[i + 1]); double la = Dist(a, q), lb = Dist(q, b); if (la < 1e-9 || lb < 1e-9) return default;
+        double ax = (q.X - a.X) / la, ay = (q.Y - a.Y) / la, bx = (b.X - q.X) / lb, by = (b.Y - q.Y) / lb; if (ax * bx + ay * by < .35) return default;
+        double x = ax * lb + bx * la, y = ay * lb + by * la, n = Math.Sqrt(x * x + y * y); return (x / n, y / n);
     }
 
     const int Tip = 5; // smallest reach at the pen
     static double[] Weights(double sigma, int n) { var g = new double[n + 1]; for (int k = 0; k <= n; k++) g[k] = Math.Exp(-k * k / (2 * sigma * sigma)); return g; }
 
-    static (double X, double Y)[] Average((double X, double Y)[] e, double sigma)
+    static (double X, double Y)[] Average((double X, double Y)[] e, double sigma, bool calm)
     {
         // Past each end the line is continued by turning it half around that end. The first and last points then stay exactly
         // where the pen was, and the line still runs into them smoothly instead of ending in a little hook.
@@ -84,8 +117,8 @@ public class Curve
         for (int i = 0; i < n; i++)
         {
             int c = i + far, reach = far; double sx = ext[c].X, sy = ext[c].Y, sum = all; var h = g;
-            // Close behind the pen the reach shrinks, so ink there settles gently instead of swinging as the pen turns.
-            int calm = Math.Max(Tip, n - 1 - i); if (calm < far) { reach = calm; h = Weights(sigma * reach / far, reach); sum = 1; for (int k = 1; k <= reach; k++) sum += 2 * h[k]; }
+            // While drawing, the reach shrinks close behind the pen, so ink there settles gently instead of swinging as the pen turns.
+            int left = calm ? Math.Max(Tip, n - 1 - i) : far; if (left < far) { reach = left; h = Weights(sigma * reach / far, reach); sum = 1; for (int k = 1; k <= reach; k++) sum += 2 * h[k]; }
             for (int k = 1; k <= reach; k++) { sx += (ext[c - k].X + ext[c + k].X) * h[k]; sy += (ext[c - k].Y + ext[c + k].Y) * h[k]; }
             o[i] = (sx / sum, sy / sum);
         }
@@ -97,7 +130,12 @@ public class Curve
         var raw = new List<Pt>(); foreach (var q in s.Points) if (raw.Count == 0 || Dist((raw[^1].X, raw[^1].Y), (q.X, q.Y)) > .4) raw.Add(q);
         var p = raw.Select(q => ((double X, double Y))(q.X, q.Y)).ToList();
         if (p.Count == 0) p.Add((0, 0));
-        if (!s.Steady && p.Count > 2) p = Smooth(p, s.Smooth ?? UsualSmooth);
+        if (!s.Steady && p.Count > 2)
+        {
+            // Both versions have the same number of points, so the stroke can ease from one to the other when the pen lifts.
+            var given = p; double strength = s.Smooth ?? UsualSmooth, loose = s.Loose; p = Smooth(given, strength, loose >= 1);
+            if (loose is > 0 and < 1) { var live = Smooth(given, strength, true); for (int i = 0; i < p.Count; i++) p[i] = (p[i].X + (live[i].X - p[i].X) * loose, p[i].Y + (live[i].Y - p[i].Y) * loose); }
+        }
         if (p.Count < 2) p.Add((p[0].X + .8, p[0].Y));
         p = s.Steady ? Simplify(p, .5) : Thin(p, .08);
 

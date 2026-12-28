@@ -50,7 +50,8 @@ public record Stroke
     public string? Group { get; init; }         // strokes that are selected together
     public string? Word { get; init; }          // strokes that are erased together
     public Note? Note { get; init; }
-    public double? Smooth { get; init; }        // how far the smoothing reaches, in sheet units. Empty means the usual amount.
+    [System.Text.Json.Serialization.JsonIgnore] public double Loose { get; init; } // 1 while being drawn, easing to 0 when the pen lifts. Never saved.
+    public double? Smooth { get; init; }        // smoothing strength. Empty means the usual amount.
     public Pt[] Points { get; init; } = [];
 
     [JsonIgnore] public bool Steady => Group != null || Crisp;

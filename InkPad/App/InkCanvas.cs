@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using InkPad.Core;
 
@@ -134,7 +135,7 @@ public class InkCanvas : Canvas
             foreach (var i in p.Pictures)
                 if (_picture(i.File) is { } b) using (Shifted(c, i.Id)) c.DrawImage(b, new Rect(i.X, i.Y, i.W, i.H));
         if (_preview is { } v) { for (int i = 0; i < v.List.Length; i++) { double t = (v.P - v.At[i].Item1) / v.At[i].Item2; if (t > 0) DrawPart(c, v.List[i], t >= 1 ? 1 : Curve.Of(v.List[i]).AlongAt(t)); } return; }
-        foreach (var s in p.Strokes) if (!_gone.Contains(s.Id)) using (Shifted(c, s.Id)) Draw(c, s);
+        foreach (var s in p.Strokes) if (!_gone.Contains(s.Id)) using (Shifted(c, s.Id)) Draw(c, Settled(s));
     }
 
     // While dragging, selected things are drawn where they would land. The page itself changes only when you let go.
@@ -203,7 +204,7 @@ public class InkCanvas : Canvas
         e.Pointer.Capture(this);
     }
 
-    Stroke Drawing() => new() { Id = "live", Color = _ed.Color, Width = _ed.PenWidth, Marker = _ed.Tool == Tool.Marker, Smooth = _ed.Smooth * Math.Clamp(Reach(1) / 1.2, .2, 1.4), Points = _drag!.Points.ToArray() };
+    Stroke Drawing() => new() { Id = "live", Loose = 1, Color = _ed.Color, Width = _ed.PenWidth, Marker = _ed.Tool == Tool.Marker, Smooth = _ed.Smooth * Math.Clamp(Reach(1) / 1.2, .2, 1.4), Points = _drag!.Points.ToArray() };
 
     void Rub(Point q)
     {
@@ -246,7 +247,7 @@ public class InkCanvas : Canvas
         Clear(); e.Pointer.Capture(null);
         switch (d.Act)
         {
-            case Act.Draw when live.Length > 0: _ed.Add([live[0] with { Id = Sheet.NewId(), Time = d.Began, Duration = took }]); break;
+            case Act.Draw when live.Length > 0: var done = live[0] with { Id = Sheet.NewId(), Time = d.Began, Duration = took, Loose = 0 }; Settle(done.Id); _ed.Add([done]); break;
             case Act.Shape when live.Length > 0:
                 var g = live.Length > 1 ? Sheet.NewId() : null; _ed.Add(live.Select((s, i) => s with { Id = Sheet.NewId(), Group = g, Word = g, Time = d.Began + i, Duration = took })); break;
             case Act.Erase when gone.Count > 0: _ed.Erase(gone); break;
@@ -259,6 +260,15 @@ public class InkCanvas : Canvas
         }
         Refresh();
     }
+
+    // For a moment after the pen lifts, the end of the stroke eases into its final shape.
+    string _settling = ""; System.Diagnostics.Stopwatch _since = new(); DispatcherTimer? _ease;
+    void Settle(string id)
+    {
+        _settling = id; _since.Restart(); if (_ease is null) { _ease = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(15) }; _ease.Tick += (_, _) => { if (_since.ElapsedMilliseconds >= 180) { _settling = ""; _ease.Stop(); } _page.InvalidateVisual(); }; }
+        _ease.Start();
+    }
+    Stroke Settled(Stroke s) => s.Id != _settling ? s : s with { Loose = Math.Pow(1 - Math.Clamp(_since.ElapsedMilliseconds / 180.0, 0, 1), 3) * .999 };
 
     void Clear() { _drag = null; _gone = new(); _move = default; _grow = null; _lasso = null; if (_ed.Live.Length > 0) _ed.SetLive([]); }
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e) { base.OnPointerCaptureLost(e); if (_drag != null) { Clear(); Refresh(); } }
