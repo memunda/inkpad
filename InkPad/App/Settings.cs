@@ -31,6 +31,8 @@ public class Settings
     public bool ObsOn { get; set; }
     public bool ObsBoard { get; set; }
     public string LastPage { get; set; } = "";
+    public double[] Place { get; set; } = []; // window: x, y, width, height, and 1 if maximized
+    public HashSet<string> Folded { get; set; } = new(); // notebooks that are closed in the sidebar
 
     static readonly Dictionary<Hot, Chord> Defaults = new() { [Hot.Overlay] = new(5, 'N'), [Hot.Draw] = new(5, 'D'), [Hot.Screenshot] = new(5, 'S'), [Hot.Obs] = new(5, 'O') };
     string _file = "";
@@ -39,7 +41,7 @@ public class Settings
     {
         var file = Path.Combine(root, "settings.json"); Settings s;
         try { s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(file), Library.Json) ?? new(); } catch { s = new(); }
-        s._file = file; s.Keys ??= new();
+        s._file = file; s.Keys ??= new(); s.Place ??= []; s.Folded ??= new();
         foreach (var (k, v) in Defaults) s.Keys.TryAdd(k, v);
         if (s.Smoothing < 5) s.Smoothing = Core.Curve.UsualSmooth; // there used to be an Off
         s.OverlayOpacity = Math.Clamp(s.OverlayOpacity, .2, 1);

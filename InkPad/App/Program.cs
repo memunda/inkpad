@@ -22,6 +22,8 @@ public class InkApp : Application
     public override void Initialize()
     {
         RequestedThemeVariant = ThemeVariant.Dark;
+        // Text boxes and drop-downs get the same quiet outline as the buttons.
+        foreach (var k in new[] { "ComboBoxBorderBrush", "TextControlBorderBrush" }) { Resources[k] = Ui.Line; Resources[k + "PointerOver"] = Ui.Soft; }
         Styles.Add(new FluentTheme { Palettes = { [ThemeVariant.Dark] = new ColorPaletteResources { Accent = Color.Parse("#ff7a66"), RegionColor = Color.Parse("#232427") } } });
     }
 

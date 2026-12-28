@@ -61,7 +61,7 @@ These work while a game has focus. Change them in Settings.
 | Alt + Shift + S | Screenshot to a new page |
 | Alt + Shift + O | Show or hide your notes in OBS |
 
-In the app: V select, P pen, H highlighter, E eraser, T type, L line, A arrow, R box, C circle, 1 to 6 ink, [ and ] size, F clean view, Ctrl + N new page, Ctrl + F search. Hold Shift for straight lines, squares and true circles. Alt + click selects a full-page screenshot.
+In the app, press **F1** for every shortcut. Right-click ink, a page or a notebook for its menu, and drag pages in the sidebar to reorder them.
 
 ## Where notes live
 

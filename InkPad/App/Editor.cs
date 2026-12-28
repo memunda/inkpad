@@ -72,9 +72,9 @@ public class Editor
     public void Open(string id) { if (id == _now.Current || Pages.All(p => p.Id != id)) return; Selected.Clear(); Go(_now with { Current = id }); }
     public void Turn(int by) { var l = Pages.Where(p => p.Trashed == 0).ToList(); int i = l.FindIndex(p => p.Id == _now.Current) + by; if (i >= 0 && i < l.Count) Open(l[i].Id); }
 
-    public void AddPage(string? name = null, PagePicture? picture = null)
+    public void AddPage(string? name = null, PagePicture? picture = null, string? book = null)
     {
-        var p = new Page { Name = name ?? "Page " + (Pages.Count(x => x.Book == Page.Book && x.Trashed == 0) + 1), Book = Page.Book, Paper = Page.Paper, Order = Next(Pages), Pictures = picture is null ? [] : [picture] };
+        book ??= Page.Book; var p = new Page { Name = name ?? "Page " + (Pages.Count(x => x.Book == book && x.Trashed == 0) + 1), Book = book, Paper = Page.Paper, Order = Next(Pages), Pictures = picture is null ? [] : [picture] };
         Commit([.. Pages, p], p.Id);
     }
 
@@ -95,6 +95,11 @@ public class Editor
         if (i < 0 || i >= l.Count) return;
         var q = l[i]; Commit(Pages.Select(x => x.Id == p.Id ? x with { Order = q.Order } : x.Id == q.Id ? x with { Order = p.Order } : x).OrderBy(x => x.Order).ToArray());
     }
+
+    // Puts a page right before or after another one, taking on its notebook.
+    public void Place(Page p, Page by, bool after) { if (p.Id != by.Id) Commit(Renumber(Pages.Select(x => x.Id == p.Id ? x with { Book = by.Book, Pinned = by.Pinned, Order = by.Order + (after ? .5 : -.5) } : x).ToArray())); }
+    public void Trash(IEnumerable<string> ids, bool on) { var set = ids.ToHashSet(); long now = Sheet.Now; Commit(Pages.Select(p => set.Contains(p.Id) ? p with { Trashed = on ? now : 0 } : p).ToArray()); }
+    public void DeleteForever(string id) => Commit(Pages.Where(p => p.Id != id).ToArray());
 
     public void RenameBook(string from, string to) => Commit(Pages.Select(p => p.Book == from ? p with { Book = to } : p).ToArray());
     public void EmptyTrash() => Commit(Pages.Where(p => p.Trashed == 0).ToArray());
@@ -122,6 +127,13 @@ public class Editor
     public void Shift(double dx, double dy) { if (Selected.Count > 0) Edit(s => s.Moved(dx, dy), p => p with { X = p.X + dx, Y = p.Y + dy }); }
     public void Grow(double x, double y, double f) => Edit(s => s.Scaled(x, y, f), p => p with { X = x + (p.X - x) * f, Y = y + (p.Y - y) * f, W = p.W * f, H = p.H * f });
     public void DeleteSelected() { if (Selected.Count > 0) Set(Page.Strokes.Where(s => !Selected.Contains(s.Id)).ToArray(), Page.Pictures.Where(p => !Selected.Contains(p.Id)).ToArray()); }
+
+    // Later strokes are drawn over earlier ones, so the order in the list is the stacking.
+    public void Arrange(bool front)
+    {
+        T[] Sort<T>(T[] l, Func<T, string> id) { var a = l.Where(x => Selected.Contains(id(x))); var b = l.Where(x => !Selected.Contains(id(x))); return front ? [.. b, .. a] : [.. a, .. b]; }
+        if (Selected.Count > 0) Set(Sort(Page.Strokes, s => s.Id), Sort(Page.Pictures, p => p.Id));
+    }
 
     // Adds copies with fresh ids and selects them.
     public void Paste(IEnumerable<Stroke> strokes, IEnumerable<PagePicture> pics, double by)

@@ -24,13 +24,13 @@ public class InkCanvas : Canvas
     TextBox? _text; (double X, double Y, double Size, string Color, double Width, string? Group) _typing;
 
     (double P, (double, double)[] At, Stroke[] List)? _preview; // playing the writing animation
-    public event Action? ZoomChanged;
+    public event Action? ZoomChanged; public event Action<bool>? MenuAsked; // right click. True when it was on something.
     public double Zoom => _zoom;
     public bool Typing => _text != null;
     public bool Bare { get; set; } // no paper pattern
 
     enum Act { Draw, Shape, Erase, Move, Grow, Lasso, Pan }
-    record Drag(Act Act, Point Start, long Began, ulong Stamp, List<Pt> Points) { public Point Last; public (double X, double Y, double W, double H) Box; }
+    record Drag(Act Act, Point Start, long Began, ulong Stamp, List<Pt> Points) { public Point Last; public (double X, double Y, double W, double H) Box; public (int X, int Y) Corner; }
 
     public InkCanvas(Editor ed, Func<string, Bitmap?> picture, bool overlay)
     {
@@ -48,7 +48,7 @@ public class InkCanvas : Canvas
         public override void Render(DrawingContext c) => _draw(c);
     }
 
-    static readonly Cursor Hand = new(StandardCursorType.Hand), Arrow = new(StandardCursorType.Arrow), Beam = new(StandardCursorType.Ibeam), Cross = new(StandardCursorType.Cross);
+    static readonly Cursor Hand = new(StandardCursorType.Hand), Arrow = new(StandardCursorType.Arrow), Beam = new(StandardCursorType.Ibeam), Cross = new(StandardCursorType.Cross), Every = new(StandardCursorType.SizeAll), Fall = new(StandardCursorType.TopLeftCorner), Rise = new(StandardCursorType.TopRightCorner);
 
     void Refresh()
     {
@@ -158,10 +158,16 @@ public class InkCanvas : Canvas
         {
             double u = 1 / (_scale * _zoom), h = 5 * u;
             c.DrawRectangle(null, new Pen(Brushes.White, 1.4 * u, new DashStyle([5, 4], 0)), new Rect(b.X, b.Y, b.W, b.H));
-            c.FillRectangle(Brushes.White, new Rect(b.X + b.W - h, b.Y + b.H - h, h * 2, h * 2));
+            foreach (var (x, y) in Corners) c.DrawRectangle(Brushes.White, new Pen(HandleEdge, u), new Rect(b.X + b.W * x - h, b.Y + b.H * y - h, h * 2, h * 2));
         }
         if (_lasso is { } l) c.FillRectangle(Shade, l);
     }
+
+    // The corners of the selection, as fractions of its width and height.
+    static readonly (int X, int Y)[] Corners = [(0, 0), (1, 0), (0, 1), (1, 1)]; static readonly IBrush HandleEdge = new SolidColorBrush(Avalonia.Media.Color.Parse("#151617"));
+    (int X, int Y)? CornerAt(Point q) { if (_ed.Box() is not { } b) return null; foreach (var (x, y) in Corners) if (Math.Abs(q.X - b.X - b.W * x) < Reach(11) && Math.Abs(q.Y - b.Y - b.H * y) < Reach(11)) return (x, y); return null; }
+    bool InBox(Point q) => _ed.Box() is { } r && new Rect(r.X, r.Y, r.W, r.H).Contains(q);
+    Stroke? InkAt(Point q) => _ed.Page.Strokes.LastOrDefault(s => Curve.Of(s).Touches(q.X, q.Y, Reach(8) + s.Width / 2));
 
     // ---- mouse and pen ----
     static Make.Shape? ShapeFor(Tool t) => t switch { Tool.Line => Make.Shape.Line, Tool.Arrow => Make.Shape.Arrow, Tool.Box => Make.Shape.Box, Tool.Oval => Make.Shape.Oval, _ => null };
@@ -176,16 +182,27 @@ public class InkCanvas : Canvas
         Focus(); var pt = e.GetCurrentPoint(this); var q = ToSheet(pt.Position); e.Handled = true;
         Drag New(Act a) => new(a, q, Sheet.Now, e.Timestamp, [new Pt(Math.Round(q.X, 1), Math.Round(q.Y, 1))]) { Last = pt.Position };
         if (pt.Properties.IsMiddleButtonPressed || _space && pt.Properties.IsLeftButtonPressed) { _drag = New(Act.Pan); e.Pointer.Capture(this); return; }
+        if (pt.Properties.IsRightButtonPressed)
+        {
+            // Right-clicking something selects it first, unless it's part of the selection already.
+            if (_ed.Tool != Tool.Select || !InBox(q))
+            {
+                var on = InkAt(q); var under = on is null && !_overlay ? _ed.Page.Pictures.LastOrDefault(p => new Rect(p.X, p.Y, p.W, p.H).Contains(q)) : null;
+                _ed.Selected.Clear(); if (on != null || under != null) { _ed.SetTool(Tool.Select); if (on != null) _ed.Pick(on); else _ed.Selected.Add(under!.Id); }
+                _ed.Touch();
+            }
+            MenuAsked?.Invoke(_ed.Selected.Count > 0); return;
+        }
         if (!pt.Properties.IsLeftButtonPressed) return;
         bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
 
         if (_ed.Tool == Tool.Type) { StartTyping(q.X, q.Y - Editor.TextSizes[_ed.Size] / 2); return; }
         if (_ed.Tool == Tool.Select)
         {
-            var hit = _ed.Page.Strokes.LastOrDefault(s => Curve.Of(s).Touches(q.X, q.Y, Reach(8) + s.Width / 2));
+            var hit = InkAt(q);
             if (e.ClickCount == 2 && hit?.Group is { } g && _ed.Page.Strokes.FirstOrDefault(s => s.Group == g && s.Note != null) is { } n) { StartTyping(n.Note!.X, n.Note.Y, n); return; }
             var box = _ed.Box();
-            if (box is { } b && Math.Abs(q.X - b.X - b.W) < Reach(12) && Math.Abs(q.Y - b.Y - b.H) < Reach(12)) { _drag = New(Act.Grow); _drag.Box = b; e.Pointer.Capture(this); return; }
+            if (box is { } b && CornerAt(q) is { } corner) { _drag = New(Act.Grow); _drag.Box = b; _drag.Corner = corner; e.Pointer.Capture(this); return; }
             bool inside = !shift && box is { } r && new Rect(r.X, r.Y, r.W, r.H).Contains(q);
             var pic = hit is null && !inside && !_overlay ? _ed.Page.Pictures.LastOrDefault(p => new Rect(p.X, p.Y, p.W, p.H).Contains(q)) : null;
             // A screenshot that fills the page would catch every drag, so it has to be clicked with Alt.
@@ -217,8 +234,9 @@ public class InkCanvas : Canvas
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (_drag is not { } d || e.Pointer.Captured != this) return;
         var pos = e.GetPosition(this); var q = ToSheet(pos);
+        if (_drag is null && _ed.Tool == Tool.Select && !_space) Cursor = CornerAt(q) is { } at ? at.X == at.Y ? Fall : Rise : InBox(q) ? Every : Arrow;
+        if (_drag is not { } d || e.Pointer.Captured != this) return;
         switch (d.Act)
         {
             case Act.Pan: Pan((d.Last.X - pos.X) / _scale / _zoom, (d.Last.Y - pos.Y) / _scale / _zoom); d.Last = pos; break;
@@ -235,7 +253,10 @@ public class InkCanvas : Canvas
                     _ed.SetLive(Make.Lines(ShapeFor(_ed.Tool) ?? Make.Shape.Line, d.Start.X, d.Start.Y, q.X, q.Y, e.KeyModifiers.HasFlag(KeyModifiers.Shift), _ed.PenWidth).Select(p => new Stroke { Id = "live", Color = _ed.Color, Width = _ed.PenWidth, Crisp = true, Points = p }).ToArray());
                 break;
             case Act.Move: _move = (q.X - d.Start.X, q.Y - d.Start.Y); Refresh(); break;
-            case Act.Grow: _grow = (d.Box.X, d.Box.Y, Math.Clamp(Math.Max((q.X - d.Box.X) / d.Box.W, (q.Y - d.Box.Y) / d.Box.H), .15, 8)); Refresh(); break;
+            case Act.Grow:
+                // The opposite corner stays where it is.
+                double ox = d.Box.X + d.Box.W * (1 - d.Corner.X), oy = d.Box.Y + d.Box.H * (1 - d.Corner.Y), gx = (q.X - ox) * (d.Corner.X * 2 - 1) / d.Box.W, gy = (q.Y - oy) * (d.Corner.Y * 2 - 1) / d.Box.H;
+                _grow = (ox, oy, Math.Clamp(Math.Max(gx, gy), .15, 8)); Refresh(); break;
             case Act.Lasso: _lasso = new Rect(d.Start, q).Normalize(); _live.InvalidateVisual(); break;
         }
     }
@@ -272,7 +293,7 @@ public class InkCanvas : Canvas
 
     void Clear() { _drag = null; _gone = new(); _move = default; _grow = null; _lasso = null; if (_ed.Live.Length > 0) _ed.SetLive([]); }
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e) { base.OnPointerCaptureLost(e); if (_drag != null) { Clear(); Refresh(); } }
-    public void Cancel() { if (_drag != null) { Clear(); Refresh(); } CancelTyping(); }
+    public bool Cancel() { bool busy = _drag != null || _text != null; if (_drag != null) { Clear(); Refresh(); } CancelTyping(); return busy; } // true if there was something to cancel
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {

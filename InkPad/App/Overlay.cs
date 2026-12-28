@@ -27,9 +27,10 @@ public class Overlay : Window
         Title = "InkPad overlay"; WindowDecorations = WindowDecorations.None; CanResize = false; ShowInTaskbar = false; ShowActivated = false; Topmost = true;
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent]; Background = Brushes.Transparent; WindowStartupLocation = WindowStartupLocation.Manual;
         _canvas = new InkCanvas(ed, picture, overlay: true);
+        var page = Ui.Text("", 14); page.TextWrapping = TextWrapping.NoWrap; page.TextTrimming = TextTrimming.CharacterEllipsis; page.MaxWidth = 130; void Named() => page.Text = ed.Page.Name; ed.Changed += Named; Named();
         _next = Ui.Button("Next monitor", NextMonitor, "", "Move the overlay to your next monitor and keep it there");
         _bar = new Border { Background = Ui.Panel, CornerRadius = new(10), Padding = new(4), Margin = new(0, 14, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, BoxShadow = BoxShadows.Parse("0 4 18 0 #80000000"),
-            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { new ToolBar(ed), _next, Ui.Button("Done", StopDrawing, "go") } } };
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { new ToolBar(ed), new Border { Width = 1, Height = 24, Background = Ui.Line, Margin = new(5, 0) }, Ui.IconButton("prev", "Previous page (Page Up)", () => ed.Turn(-1)), page, Ui.IconButton("next", "Next page (Page Down)", () => ed.Turn(1)), Ui.IconButton("add", "New page", () => ed.AddPage()), _next, Ui.Button("Done", StopDrawing, "go") } } };
         Content = new Panel { Children = { _shade, _canvas, _bar } };
         KeyDown += (_, e) =>
         {
