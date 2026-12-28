@@ -12,7 +12,7 @@ public enum OverlayMode { Hidden, View, Draw }
 
 // The see-through window over the game.
 //   View: only the ink shows, and every click goes to the game.
-//   Draw: the overlay takes the mouse until you press the hotkey or Esc.
+//   Draw: the overlay takes the mouse until you press the hotkey or Esc, then goes back to how it was before.
 public class Overlay : Window
 {
     readonly Editor _ed; readonly Settings _set; readonly InkCanvas _canvas; readonly Border _bar; readonly Shade _shade = new();
@@ -29,24 +29,27 @@ public class Overlay : Window
         _canvas = new InkCanvas(ed, picture, overlay: true);
         _next = Ui.Button("Next monitor", NextMonitor, "", "Move the overlay to your next monitor and keep it there");
         _bar = new Border { Background = Ui.Panel, CornerRadius = new(10), Padding = new(4), Margin = new(0, 14, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, BoxShadow = BoxShadows.Parse("0 4 18 0 #80000000"),
-            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { new ToolBar(ed), _next, Ui.Button("Done", () => Set(OverlayMode.View), "go") } } };
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { new ToolBar(ed), _next, Ui.Button("Done", StopDrawing, "go") } } };
         Content = new Panel { Children = { _shade, _canvas, _bar } };
         KeyDown += (_, e) =>
         {
             if (_canvas.Typing) return;
-            if (e.Key == Key.Escape) { _canvas.Cancel(); Set(OverlayMode.View); e.Handled = true; } else e.Handled = Keys.Tools(e, _ed);
+            if (e.Key == Key.Escape) { _canvas.Cancel(); StopDrawing(); e.Handled = true; } else e.Handled = Keys.Tools(e, _ed);
         };
         Closing += (_, e) => { if (e.CloseReason != WindowCloseReason.ApplicationShutdown && e.CloseReason != WindowCloseReason.OSShutdown) { e.Cancel = true; Set(OverlayMode.Hidden); } };
     }
 
     public IReadOnlySet<string> Erasing => _canvas.Erasing;
     public void Toggle() => Set(Mode == OverlayMode.Hidden ? OverlayMode.View : OverlayMode.Hidden);
-    public void ToggleDraw() => Set(Mode == OverlayMode.Draw ? OverlayMode.View : OverlayMode.Draw);
+    // Drawing puts the overlay back how it was: hidden if it was hidden, showing if it was showing.
+    OverlayMode _before = OverlayMode.Hidden;
+    public void ToggleDraw() { if (Mode == OverlayMode.Draw) StopDrawing(); else Set(OverlayMode.Draw); }
+    void StopDrawing() => Set(_before);
 
     public void Set(OverlayMode m)
     {
         if (m == Mode) return;
-        var was = Mode; Mode = m;
+        var was = Mode; Mode = m; if (m == OverlayMode.Draw) _before = was;
         if (was == OverlayMode.Draw) { _canvas.FinishTyping(); _canvas.Cancel(); }
         try { Apply(m, was); } catch (Exception e) { Log.Write("overlay: " + e); Problem?.Invoke("The overlay hit a problem. Details are in log.txt."); }
         ModeChanged?.Invoke();

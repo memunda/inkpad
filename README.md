@@ -22,8 +22,26 @@ It looks for your game and covers that monitor. If it can't find one, it uses th
 
 ## Getting notes into DaVinci Resolve
 
-- **Copy for Resolve** is the one to style. Paste into Fusion's node area and connect `InkNotes` to `MediaOut1`. Color, thickness, softness and speed stay adjustable. If an Open File window appears, press Cancel. Keep the matching `map.png` in the exports folder, since the nodes read it. For smooth playback, turn on Playback > Render Cache > Smart.
-- **Save video** makes a see-through ProRes 4444 clip with the look locked in. Drag it onto a track above your gameplay. It plays the lightest.
+**On the Edit page (best for styling):**
+
+1. In InkPad, open the page and press **Export > Add to Resolve's Edit page**.
+2. The first time only, restart Resolve.
+3. In **Effects > Generators > InkPad**, drag **Latest InkPad page** onto a track above your gameplay.
+4. Select it. The sliders are in the Inspector, and the viewer shows the ink over your video as you change them.
+
+**In Fusion (to add your own nodes):** press **Copy for Fusion**, paste in the node area and connect `InkNotes` to `MediaOut1`. Put any effect between the two. If an Open File window appears, press Cancel.
+
+| Slider | What it does |
+|---|---|
+| Reveal, Writing time, Opacity | The animation. These can have keyframes. |
+| Thickness, Taper ends, Softness | The shape of the line. Each color also has its own color and thickness. |
+| Rough edges, Chalk | Texture |
+| Wobble, Wobble speed | Redraws the lines slightly, like hand-drawn animation. Uses the most memory. |
+| Glow, Outline, Shadow | Around the line |
+
+Style sliders hold one value for the whole clip. To change the look partway, cut the clip and style each part.
+
+Keep the `map.png` files in the exports folder, because the nodes read them. **Save video** makes a finished see-through clip instead.
 
 ## Hotkeys
 
@@ -32,7 +50,7 @@ These work while a game has focus. Change them in Settings.
 | Keys | What it does |
 |---|---|
 | Alt + Shift + N | Show or hide the overlay. Clicks pass through to the game. |
-| Alt + Shift + D | Draw on the overlay. Press it again, or Esc, to go back to the game. |
+| Alt + Shift + D | Draw on the overlay. Press it again, or Esc, to go back to how it was. |
 | Alt + Shift + S | Screenshot to a new page |
 | Alt + Shift + O | Show or hide your notes in OBS |
 

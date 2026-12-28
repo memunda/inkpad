@@ -9,6 +9,7 @@ public class InkPixels
     public required int[] At;        // pixel numbers, in the order the pen reaches them
     public required float[] Cover;   // 0 to 1
     public required float[] When;    // 0 to 1 through the stroke's own time
+    public required float[] Thin;    // how much of the half-width a brush-like taper takes away here, in pixels
     public required float[] Ramp;    // how long the pen takes to cross that pixel, so its leading edge stays smooth
 
     // spread is how far past the ink's edge to look. The Fusion map uses it so thickness can still be changed there.
@@ -38,11 +39,13 @@ public class InkPixels
                 }
         }
         var list = inside.OrderBy(p => p.Value.Len).ToArray(); int n = list.Length; double total = Math.Max(1e-9, c.Total * k);
-        var p = new InkPixels { At = new int[n], Cover = new float[n], When = new float[n], Ramp = new float[n] };
+        var p = new InkPixels { At = new int[n], Cover = new float[n], When = new float[n], Ramp = new float[n], Thin = new float[n] };
+        double run = Math.Max(1, Math.Min(60 * k, total * .4)); // how long the taper is
         for (int i = 0; i < n; i++)
         {
             var (ins, len) = list[i].Value; p.At[i] = list[i].Key; p.Cover[i] = spread > 0 ? ins - .5f : Math.Min(1, ins);
             double a = c.WhenAt(Math.Min(1, len / total)), b = c.WhenAt(Math.Min(1, (len + 1) / total));
+            double near = Math.Min(1, Math.Min(len, total - len) / run); p.Thin[i] = (float)(r * (1 - near) * (1 - near));
             p.When[i] = (float)a; p.Ramp[i] = (float)Math.Max(1e-6, b - a);
         }
         return p;
@@ -104,14 +107,25 @@ public static class InkVideo
 
 // The picture the Fusion nodes read. Strokes go into layers so that inside one layer no color crosses another. That way the
 // whole layer can be colored in once and then shown bit by bit, however many colors it has. Most pages need one to three.
-// Every panel is one ink in one layer: red says when the pen gets to a pixel, green how far the pixel is inside the ink's edge.
+// Every panel is one ink in one layer: red says when the pen gets to a pixel, green how far the pixel is inside the
+// ink's edge, blue how much thinner a brush-like taper makes the line there.
 public static class InkMap
 {
-    public const double Range = 12; const int Most = 4;
+    public const double Range = 24; const int Most = 4;
     public record Plan(List<(bool Marker, string Hex)> Inks, List<(int Layer, int Ink)> Panels);
 
     // Panels run down, then across. One tall column could be more pixels high than a graphics card accepts.
     public static (int Across, int Down) Grid(int panels) => ((panels + 7) / 8, Math.Min(8, panels));
+
+    // The last panel is three kinds of noise for the style controls: red bends lines (wobble), green eats at their edges
+    // (roughness), blue is fine speckle (chalk). In whole steps, so the file stays small.
+    static double Grain(int x, int y, int c) => Math.Round(255 * (c switch { 0 => .65 * Noise(x, y, 70, 1) + .35 * Noise(x, y, 33, 2), 1 => .6 * Noise(x, y, 9, 3) + .4 * Noise(x, y, 4, 4), _ => .55 * Noise(x, y, 2.6, 5) + .45 * Noise(x, y, 6, 6) })) / 255;
+    static double Noise(int x, int y, double grid, uint seed)
+    {
+        double gx = x / grid, gy = y / grid; int ix = (int)gx, iy = (int)gy; double tx = gx - ix, ty = gy - iy; tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+        double At(int i, int j) { uint h = (uint)i * 374761393u + (uint)j * 668265263u + seed * 2246822519u; h = (h ^ h >> 13) * 1274126177u; return ((h ^ h >> 16) & 0xffff) / 65535.0; }
+        double a = At(ix, iy), b = At(ix + 1, iy), d = At(ix, iy + 1), e = At(ix + 1, iy + 1); return a + (b - a) * tx + (d - a) * ty + (a - b - d + e) * tx * ty;
+    }
 
     // Red runs from .9 (first) down to .1 (last), which leaves room either side for the reveal's soft edge.
     public static double Red(double when) => .9 - .8 * when;
@@ -121,7 +135,7 @@ public static class InkMap
         const int w = 1920, h = 1080, size = w * h; var at = Timing.Of(strokes, even).At;
         var inks = strokes.Select(s => (s.Marker, s.Color)).Distinct().OrderByDescending(k => k.Marker).ToList();
         var topLayer = new sbyte[size]; Array.Fill(topLayer, (sbyte)-1); var topInk = new byte[size];
-        var deep = new SortedDictionary<(int Layer, int Ink), float[]>(); var layers = new List<(float[] When, float[] Deep)>();
+        var deep = new SortedDictionary<(int Layer, int Ink), float[]>(); var thin = new Dictionary<(int Layer, int Ink), float[]>(); var layers = new List<(float[] When, float[] Deep)>();
         // Highlighter lies under everything, whenever it was drawn.
         foreach (int i in Enumerable.Range(0, strokes.Count).OrderByDescending(i => strokes[i].Marker))
         {
@@ -129,22 +143,23 @@ public static class InkMap
             for (int j = 0; j < p.At.Length; j++) if (p.Cover[j] > -.5f && topLayer[p.At[j]] is >= 0 and var t) layer = Math.Max(layer, topInk[p.At[j]] == ink ? t : t + 1);
             layer = Math.Min(layer, Most - 1);
             while (layers.Count <= layer) { var a = new float[size]; Array.Fill(a, 1); var b = new float[size]; Array.Fill(b, -99); layers.Add((a, b)); }
-            if (!deep.TryGetValue((layer, ink), out var mine)) { mine = new float[size]; Array.Fill(mine, -99); deep[(layer, ink)] = mine; }
+            if (!deep.TryGetValue((layer, ink), out var mine)) { mine = new float[size]; Array.Fill(mine, -99); deep[(layer, ink)] = mine; thin[(layer, ink)] = new float[size]; }
+            var slim = thin[(layer, ink)];
             var (when, all) = layers[layer];
             for (int j = 0; j < p.At.Length; j++)
             {
                 int q = p.At[j]; float t = (float)(at[i].Start + at[i].Length * p.When[j]), d = p.Cover[j], o = all[q];
                 if (o < -.5f ? d > o : d > -.5f && t < when[q]) when[q] = t;
-                if (d > o) all[q] = d; if (d > mine[q]) mine[q] = d;
+                if (d > o) all[q] = d; if (d > mine[q]) { mine[q] = d; slim[q] = p.Thin[j]; }
                 if (d > -.5f) { topLayer[q] = (sbyte)layer; topInk[q] = (byte)ink; }
             }
         }
-        var panels = deep.Keys.ToList(); var pages = panels.Select(k => (layers[k.Layer].When, Deep: deep[k])).ToArray();
-        var (across, down) = Grid(panels.Count);
+        var panels = deep.Keys.ToList(); var pages = panels.Select(k => (layers[k.Layer].When, Deep: deep[k], Thin: thin[k])).ToArray();
+        var (across, down) = Grid(panels.Count + 1);
         Png16.Save(file, w * across, h * down, (i, c) =>
         {
-            int x = i % (w * across), y = i / (w * across), panel = x / w * down + y / h, q = y % h * w + x % w; if (panel >= pages.Length) return c == 0 ? .1 : 0;
-            var (when, d) = pages[panel]; return c switch { 0 => Red(when[q]), 1 => .5 + Math.Clamp(d[q], -Range, Range) / (2 * Range), _ => 0 };
+            int x = i % (w * across), y = i / (w * across), panel = x / w * down + y / h, q = y % h * w + x % w; if (panel > pages.Length) return 0; if (panel == pages.Length) return Grain(q % w, q / w, c);
+            var (when, d, less) = pages[panel]; return c switch { 0 => Red(when[q]), 1 => .5 + Math.Clamp(d[q], -Range, Range) / (2 * Range), _ => less[q] / 16 };
         });
         return new(inks, panels);
     }

@@ -352,7 +352,8 @@ public class MainWindow : Window
         }
         if (_rendering == null) _scope.SelectedIndex = _ed.Picked.Any() ? 1 : 0; Stats();
         return Stack("Export", Ui.Row("Strokes", Free(_scope)), Ui.Row("Timing", Free(_pace)), Ui.Row("Writing, seconds", Free(_secs)), Ui.Row("Timeline fps", Free(_fps)), Free(_stats),
-            Ui.Button("Copy for Resolve", CopyFusion, "go"), Ui.Text("Paste in Fusion and connect InkNotes to MediaOut1. Color, thickness, softness and speed stay adjustable. If an Open File window appears, press Cancel. The file is already set.", 13, Ui.Soft),
+            Ui.Button("Add to Resolve's Edit page", AddToResolve, "go"), Ui.Text("Drag it from Effects > Generators > InkPad onto a track above your gameplay. The style sliders are in the Inspector. Resolve needs one restart to find it the first time.", 13, Ui.Soft),
+            Ui.Button("Copy for Fusion", CopyFusion, "wide"), Ui.Text("The same thing to paste in Fusion, for adding your own nodes. Connect InkNotes to MediaOut1. If an Open File window appears, press Cancel.", 13, Ui.Soft),
             Ui.Text("Finished video", 16, null, true), Ui.Text("A see-through clip with the look locked in. It plays the lightest.", 13, Ui.Soft), Ui.Row("Hold at end, seconds", Free(_hold)), Ui.Row("Size", Free(_size)), Ui.Row("Ink color", Free(_tint)), Ui.Row("Thickness", Free(_thick)), (Button)Free(_video),
             Ui.Text("Files", 16, null, true), Ui.Button("Save PNG", () => SaveAs("png"), "wide"), Ui.Button("Save SVG", () => SaveAs("svg"), "wide"), Ui.Button("Open exports folder", () => _ = Launcher.LaunchDirectoryInfoAsync(Directory.CreateDirectory(_lib.Exports)), "wide"));
     }
@@ -379,16 +380,34 @@ public class MainWindow : Window
         _rendering = null; _video.Content = "Save video";
     }
 
+    async Task<string?> Nodes()
+    {
+        var l = Chosen(); if (l.Length == 0) { Say("There's nothing to export."); return null; }
+        bool even = Even; var file = NewExport(" map.png"); // ends in a letter, because Resolve reads trailing numbers as an image sequence
+        var plan = await Task.Run(() => InkMap.Save(file, l, even)); return Export.Fusion(file, plan, Secs, (double)Fps.Rate / Fps.Scale);
+    }
+
     async void CopyFusion()
     {
-        var l = Chosen(); if (l.Length == 0) { Say("There's nothing to export."); return; }
+        try { if (await Nodes() is not { } text) return; await Copy(text); Say("Copied. Paste in Fusion and connect InkNotes to MediaOut1."); }
+        catch (Exception e) { Log.Write("fusion: " + e); Say("That couldn't be copied: " + e.Message); }
+    }
+
+    // Resolve lists the files in this folder under Effects > Generators, and shows their sliders on the Edit page.
+    // It only looks for new names when it starts, so the newest page also goes to one name that never changes.
+    async void AddToResolve()
+    {
         try
         {
-            bool even = Even; var file = NewExport(" map.png"); // ends in a letter, because Resolve reads trailing numbers as an image sequence
-            var plan = await Task.Run(() => InkMap.Save(file, l, even)); await Copy(Export.Fusion(file, plan, Secs, (double)Fps.Rate / Fps.Scale));
-            Say("Copied. Paste in Fusion and connect InkNotes to MediaOut1.");
+            var resolve = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Blackmagic Design", "DaVinci Resolve", "Support");
+            if (!Directory.Exists(resolve)) { Say("DaVinci Resolve wasn't found for this Windows user. Use Copy for Resolve instead."); return; }
+            if (await Nodes() is not { } text) return;
+            var dir = Path.Combine(resolve, "Fusion", "Templates", "Edit", "Generators", "InkPad"); Directory.CreateDirectory(dir);
+            await File.WriteAllTextAsync(Path.Combine(dir, SafeName + ".setting"), text); bool first = !File.Exists(Path.Combine(dir, "Latest InkPad page.setting"));
+            await File.WriteAllTextAsync(Path.Combine(dir, "Latest InkPad page.setting"), text);
+            Say(first ? "Added. Restart Resolve, then look in Effects > Generators > InkPad." : "Updated. Drag in Latest InkPad page again.");
         }
-        catch (Exception e) { Log.Write("fusion: " + e); Say("That couldn't be copied: " + e.Message); }
+        catch (Exception e) { Log.Write("resolve: " + e); Say("That couldn't be added: " + e.Message); }
     }
 
     async void SaveAs(string ext)
