@@ -31,7 +31,7 @@ public class MainWindow : Window
     public MainWindow(Library lib)
     {
         _lib = lib; _set = Settings.Load(lib.Root);
-        var pages = lib.Load(); _ed = new Editor(pages, _set.LastPage) { Smooth = _set.Smoothing }; _video = Ui.Button("Save video", SaveVideo, "wide");
+        var pages = lib.Load(); _ed = new Editor(pages, _set.LastPage) { Smooth = _set.Smoothing }; _video = Ui.Button("Save video", SaveVideo, "wide"); _send = Ui.Button("Send to Resolve", SendToResolve, "go"); _resolve = new();
         Title = "InkPad"; Width = 1320; Height = 840; MinWidth = 860; MinHeight = 520; Background = Ui.Back;
 
         _canvas = new InkCanvas(_ed, Picture, overlay: false);
@@ -321,10 +321,9 @@ public class MainWindow : Window
     static readonly (string Name, int Rate, int Scale)[] Rates = [("23.976", 24000, 1001), ("24", 24, 1), ("25", 25, 1), ("29.97", 30000, 1001), ("30", 30, 1), ("50", 50, 1), ("59.94", 60000, 1001), ("60", 60, 1)];
     static readonly (string Name, int W, int H)[] Sizes = [("1080p", 1920, 1080), ("1440p", 2560, 1440), ("4K", 3840, 2160)];
     static ComboBox Pick(int at, params string[] items) => new() { ItemsSource = items, SelectedIndex = at, Width = 150 };
-    readonly ComboBox _scope = Pick(0, "This page", "Selected only"), _pace = Pick(0, "As I drew it", "Even pace"), _fps = Pick(7, Rates.Select(r => r.Name).ToArray()), _size = Pick(0, Sizes.Select(s => s.Name).ToArray()), _tint = Pick(0, "As drawn", "White only");
+    readonly ComboBox _scope = Pick(0, "This page", "Selected only"), _pace = Pick(0, "As I drew it", "Even pace"), _fps = Pick(7, Rates.Select(r => r.Name).ToArray()), _size = Pick(0, Sizes.Select(s => s.Name).ToArray());
     readonly NumericUpDown _secs = new() { Minimum = .5m, Maximum = 600, Increment = .5m, Value = 6, FormatString = "0.0", Width = 150, ShowButtonSpinner = false }, _hold = new() { Minimum = 0, Maximum = 600, Increment = 1, Value = 5, FormatString = "0.0", Width = 150, ShowButtonSpinner = false };
-    readonly Slider _thick = new() { Minimum = 50, Maximum = 250, Value = 100, Width = 150 };
-    readonly TextBlock _stats = Ui.Text(""); readonly Button _video; bool _ownSecs, _settingSecs, _exportReady; CancellationTokenSource? _rendering;
+    readonly TextBlock _stats = Ui.Text(""); readonly Button _video, _send; readonly ResolveLink _resolve; bool _advanced, _sending; bool _ownSecs, _settingSecs, _exportReady; CancellationTokenSource? _rendering;
 
     Stroke[] Chosen() => _scope.SelectedIndex == 1 ? _ed.Picked.ToArray() : _ed.Page.Strokes;
     bool Even => _pace.SelectedIndex == 1; double Secs => (double)(_secs.Value ?? 6); (string Name, int Rate, int Scale) Fps => Rates[Math.Max(0, _fps.SelectedIndex)];
@@ -351,11 +350,17 @@ public class MainWindow : Window
             _exportReady = true; _secs.ValueChanged += (_, _) => { if (!_settingSecs) _ownSecs = true; }; _scope.SelectionChanged += (_, _) => { _ownSecs = false; Stats(); }; _pace.SelectionChanged += (_, _) => Stats();
         }
         if (_rendering == null) _scope.SelectedIndex = _ed.Picked.Any() ? 1 : 0; Stats();
-        return Stack("Export", Ui.Row("Strokes", Free(_scope)), Ui.Row("Timing", Free(_pace)), Ui.Row("Writing, seconds", Free(_secs)), Ui.Row("Timeline fps", Free(_fps)), Free(_stats),
-            Ui.Button("Add to Resolve's Edit page", AddToResolve, "go"), Ui.Text("Drag it from Effects > Generators > InkPad onto a track above your gameplay. The style sliders are in the Inspector. Resolve needs one restart to find it the first time.", 13, Ui.Soft),
-            Ui.Button("Copy for Fusion", CopyFusion, "wide"), Ui.Text("The same thing to paste in Fusion, for adding your own nodes. Connect InkNotes to MediaOut1. If an Open File window appears, press Cancel.", 13, Ui.Soft),
-            Ui.Text("Finished video", 16, null, true), Ui.Text("A see-through clip with the look locked in. It plays the lightest.", 13, Ui.Soft), Ui.Row("Hold at end, seconds", Free(_hold)), Ui.Row("Size", Free(_size)), Ui.Row("Ink color", Free(_tint)), Ui.Row("Thickness", Free(_thick)), (Button)Free(_video),
-            Ui.Text("Files", 16, null, true), Ui.Button("Save PNG", () => SaveAs("png"), "wide"), Ui.Button("Save SVG", () => SaveAs("svg"), "wide"), Ui.Button("Open exports folder", () => _ = Launcher.LaunchDirectoryInfoAsync(Directory.CreateDirectory(_lib.Exports)), "wide"));
+        // The one button most people need, and everything else folded away.
+        var more = new StackPanel { Spacing = 8, IsVisible = _advanced }; Button fold = null!;
+        fold = Ui.Button(_advanced ? "Hide advanced" : "Advanced", () => { _advanced = more.IsVisible = !_advanced; fold.Content = _advanced ? "Hide advanced" : "Advanced"; }, "wide");
+        Button Wide(string text, Action click) { var b = Ui.Button(text, click, "wide"); b.HorizontalAlignment = HorizontalAlignment.Stretch; return b; }
+        _video.HorizontalAlignment = HorizontalAlignment.Stretch;
+        more.Children.AddRange([Ui.Row("Timing", Free(_pace)), Ui.Row("Writing, seconds", Free(_secs)),
+            Ui.Text("Paste it yourself", 16, null, true), Ui.Text("If Send to Resolve doesn't work, copy the same nodes and paste them in Fusion. Connect the last one to MediaOut1. If an Open File window appears, press Cancel.", 13, Ui.Soft), Ui.Row("Timeline fps", Free(_fps)), Wide("Copy for Fusion", CopyFusion),
+            Ui.Text("Finished video", 16, null, true), Ui.Text("A see-through clip for other editors. Uses the fps above.", 13, Ui.Soft), Ui.Row("Hold at end, seconds", Free(_hold)), Ui.Row("Size", Free(_size)), Free(_video),
+            Ui.Text("Files", 16, null, true), Wide("Save PNG", () => SaveAs("png")), Wide("Save SVG", () => SaveAs("svg")), Wide("Open exports folder", () => _ = Launcher.LaunchDirectoryInfoAsync(Directory.CreateDirectory(_lib.Exports)))]);
+        return Stack("Export", Ui.Row("Strokes", Free(_scope)), Free(_stats), (Button)Free(_send),
+            Ui.Text("Puts the page on your timeline at the playhead, on a free track above your clips. Style each color in Fusion, or the whole clip on the Edit page.", 13, Ui.Soft), fold, more);
     }
 
     string SafeName => string.Concat(_ed.Page.Name.Where(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_')).Trim() is { Length: > 0 } n ? n : "Notes";
@@ -367,7 +372,7 @@ public class MainWindow : Window
     {
         if (_rendering != null) { _rendering.Cancel(); return; }
         var l = Chosen(); if (l.Length == 0) { Say("There's nothing to export."); return; }
-        var z = Sizes[Math.Max(0, _size.SelectedIndex)]; var o = new VideoOptions { Width = z.W, Height = z.H, Rate = Fps.Rate, Scale = Fps.Scale, Seconds = Secs, Hold = (double)(_hold.Value ?? 5), Even = Even, Thickness = _thick.Value / 100, OneColor = _tint.SelectedIndex == 1 ? "#ffffff" : null };
+        var z = Sizes[Math.Max(0, _size.SelectedIndex)]; var o = new VideoOptions { Width = z.W, Height = z.H, Rate = Fps.Rate, Scale = Fps.Scale, Seconds = Secs, Hold = (double)(_hold.Value ?? 5), Even = Even };
         var file = NewExport(".mov"); _rendering = new(); var stop = _rendering.Token; int shown = -1;
         try
         {
@@ -380,34 +385,34 @@ public class MainWindow : Window
         _rendering = null; _video.Content = "Save video";
     }
 
-    async Task<string?> Nodes()
+    // Named so Resolve can't take it for an image sequence, which it does when a file name ends in a number.
+    string NewMap() => NewExport(" lines.png");
+
+    async void SendToResolve()
     {
-        var l = Chosen(); if (l.Length == 0) { Say("There's nothing to export."); return null; }
-        bool even = Even; var file = NewExport(" map.png"); // ends in a letter, because Resolve reads trailing numbers as an image sequence
-        var plan = await Task.Run(() => InkMap.Save(file, l, even)); return Export.Fusion(file, plan, Secs, (double)Fps.Rate / Fps.Scale);
+        if (_sending) return; var l = Chosen(); if (l.Length == 0) { Say("There's nothing to send."); return; }
+        _sending = true; string? map = null;
+        try
+        {
+            map = NewMap(); await _resolve.Send(_ed.Page.Name, l, Even, Secs, map, step => _send.Content = step + "..."); Say("On your timeline, at the playhead.");
+        }
+        catch (Exception e)
+        {
+            if (e is not ResolveLink.Trouble) Log.Write("send: " + e); try { if (map != null) File.Delete(map); } catch { }
+            Say(e is ResolveLink.Trouble ? e.Message : "That couldn't be sent: " + e.Message);
+        }
+        _sending = false; _send.Content = "Send to Resolve";
     }
 
     async void CopyFusion()
     {
-        try { if (await Nodes() is not { } text) return; await Copy(text); Say("Copied. Paste in Fusion and connect InkNotes to MediaOut1."); }
-        catch (Exception e) { Log.Write("fusion: " + e); Say("That couldn't be copied: " + e.Message); }
-    }
-
-    // Resolve lists the files in this folder under Effects > Generators, and shows their sliders on the Edit page.
-    // It only looks for new names when it starts, so the newest page also goes to one name that never changes.
-    async void AddToResolve()
-    {
+        var l = Chosen(); if (l.Length == 0) { Say("There's nothing to export."); return; }
         try
         {
-            var resolve = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Blackmagic Design", "DaVinci Resolve", "Support");
-            if (!Directory.Exists(resolve)) { Say("DaVinci Resolve wasn't found for this Windows user. Use Copy for Resolve instead."); return; }
-            if (await Nodes() is not { } text) return;
-            var dir = Path.Combine(resolve, "Fusion", "Templates", "Edit", "Generators", "InkPad"); Directory.CreateDirectory(dir);
-            await File.WriteAllTextAsync(Path.Combine(dir, SafeName + ".setting"), text); bool first = !File.Exists(Path.Combine(dir, "Latest InkPad page.setting"));
-            await File.WriteAllTextAsync(Path.Combine(dir, "Latest InkPad page.setting"), text);
-            Say(first ? "Added. Restart Resolve, then look in Effects > Generators > InkPad." : "Updated. Drag in Latest InkPad page again.");
+            bool even = Even; var file = NewMap(); double secs = Secs, fps = (double)Fps.Rate / Fps.Scale;
+            await Copy((await Task.Run(() => Export.Fusion(file, InkMap.Save(file, l, even, 1920, 1080), secs, fps))).Text); Say("Copied. Paste in Fusion and connect the last node to MediaOut1.");
         }
-        catch (Exception e) { Log.Write("resolve: " + e); Say("That couldn't be added: " + e.Message); }
+        catch (Exception e) { Log.Write("fusion: " + e); Say("That couldn't be copied: " + e.Message); }
     }
 
     async void SaveAs(string ext)

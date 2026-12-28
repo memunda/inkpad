@@ -22,26 +22,24 @@ It looks for your game and covers that monitor. If it can't find one, it uses th
 
 ## Getting notes into DaVinci Resolve
 
-**On the Edit page (best for styling):**
+Needs DaVinci Resolve **Studio**. Once, in Resolve: Preferences > System > General > **External scripting using** > **Local**.
 
-1. In InkPad, open the page and press **Export > Add to Resolve's Edit page**.
-2. The first time only, restart Resolve.
-3. In **Effects > Generators > InkPad**, drag **Latest InkPad page** onto a track above your gameplay.
-4. Select it. The sliders are in the Inspector, and the viewer shows the ink over your video as you change them.
+1. Open your timeline and put the playhead where the notes should start.
+2. In InkPad: **Export > Send to Resolve**.
 
-**In Fusion (to add your own nodes):** press **Copy for Fusion**, paste in the node area and connect `InkNotes` to `MediaOut1`. Put any effect between the two. If an Open File window appears, press Cancel.
+The page lands as a Fusion composition on the first free track above your clips. Existing clips are never moved or cut. The clip runs well past the end of the writing, so trim it to fit.
 
-| Slider | What it does |
-|---|---|
-| Reveal, Writing time, Opacity | The animation. These can have keyframes. |
-| Thickness, Taper ends, Softness | The shape of the line. Each color also has its own color and thickness. |
-| Rough edges, Chalk | Texture |
-| Wobble, Wobble speed | Redraws the lines slightly, like hand-drawn animation. Uses the most memory. |
-| Glow, Outline, Shadow | Around the line |
+Open it in Fusion to find:
 
-Style sliders hold one value for the whole clip. To change the look partway, cut the clip and style each part.
+- one node per color, with just its color
+- **Progress**, one control for all colors, with a keyframe where the writing starts and one where it ends
+- plain Merges that stack the colors. Where two colors cross, the later one in the row is on top.
 
-Keep the `map.png` files in the exports folder, because the nodes read them. **Save video** makes a finished see-through clip instead.
+InkPad sends lines and nothing else. Add any effect after a color to style only that color, or after the last Merge to style everything. Effects dropped on the clip on the Edit page also style everything.
+
+Keep the `lines.png` files in the exports folder, because the compositions read them. To change a page you've already sent, send it again.
+
+**Advanced** has the same nodes to paste by hand, a finished see-through video, PNG and SVG.
 
 ## Hotkeys
 
@@ -67,7 +65,7 @@ In the app: V select, P pen, H highlighter, E eraser, T type, L line, A arrow, R
 | `Core/Model.cs` | Pages, strokes and pictures |
 | `Core/Curves.cs` | Turns raw mouse points into smooth curves, and works out animation timing |
 | `Core/Make.cs` | Typed text and shapes as pen strokes |
-| `Core/Render.cs` | Turns strokes into pixels, video frames and the Fusion map |
+| `Core/Render.cs` | Turns strokes into pixels, video frames and the picture the Resolve nodes read |
 | `Core/ProRes.cs` | Writes see-through ProRes 4444 video |
 | `Core/Export.cs` | SVG and DaVinci Resolve Fusion nodes |
 | `Core/Library.cs` | Reading and saving the notes folder |
@@ -77,6 +75,7 @@ In the app: V select, P pen, H highlighter, E eraser, T type, L line, A arrow, R
 | `App/Overlay.cs` | The window over the game |
 | `App/Native.cs` | Direct calls to Windows: hotkeys, click-through, screenshots |
 | `App/Updater.cs` | Finds, checks and starts updates |
+| `App/ResolveLink.cs`, `Assets/resolve.lua` | Send to Resolve |
 | `App/ObsFeed.cs` | The live view for OBS |
 | `App/MainWindow.cs`, `App/Ui.cs` | The main window and shared controls |
 
