@@ -21,6 +21,8 @@
     <AssemblyMetadata Include="UpdateRepo" Value="$(UpdateRepo)" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Assets/Ink Chalk.setting" LogicalName="Ink Chalk.setting" />
+    <EmbeddedResource Include="Assets/Ink Wobble.setting" LogicalName="Ink Wobble.setting" />
     <EmbeddedResource Include="Assets/resolve.lua" LogicalName="resolve.lua" />
     <EmbeddedResource Include="Assets/lettering.json" LogicalName="lettering.json" />
     <EmbeddedResource Include="Assets/ink-obs.html" LogicalName="ink-obs.html" />

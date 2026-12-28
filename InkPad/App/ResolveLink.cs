@@ -39,6 +39,20 @@ public class ResolveLink
         return (int)Num(done[1]);
     }
 
+    // Ink Chalk and Ink Wobble, as effects Resolve lists by itself. They're separate from the pages, so a page never carries them.
+    // Says whether there was anything new, because Resolve only looks in this folder when it starts.
+    public static bool InstallEffects()
+    {
+        var resolve = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Blackmagic Design", "DaVinci Resolve", "Support"); if (!Directory.Exists(resolve)) return false;
+        var dir = Path.Combine(resolve, "Fusion", "Templates", "Edit", "Effects", "InkPad"); Directory.CreateDirectory(dir); bool news = false;
+        foreach (var name in new[] { "Ink Chalk.setting", "Ink Wobble.setting" })
+        {
+            using var s = new StreamReader(typeof(ResolveLink).Assembly.GetManifestResourceStream(name)!); var text = s.ReadToEnd(); var file = Path.Combine(dir, name);
+            if (File.Exists(file) && File.ReadAllText(file) == text) continue; news |= !File.Exists(file); File.WriteAllText(file, text);
+        }
+        return news;
+    }
+
     static double Num(string s) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
     static (int, int) Exact(double fps) => Math.Abs(fps - Math.Round(fps)) < .005 ? ((int)Math.Round(fps), 1) : ((int)Math.Round(fps * 1.001) * 1000, 1001);
     static string Q(string s) => "\"" + string.Concat(s.Select(c => c is '"' or '\\' ? "\\" + c : c < 32 ? " " : c.ToString())) + "\"";

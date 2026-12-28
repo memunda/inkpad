@@ -1,0 +1,76 @@
+{
+	Tools = ordered() {
+		InkChalk = MacroOperator {
+			NameSet = true,
+			Inputs = ordered() {
+				MainInput1 = InstanceInput { SourceOp = "InkChalkX", Source = "Input", },
+				Amount = InstanceInput { SourceOp = "InkChalkX", Source = "Amount", Name = "Chalk", MinScale = 0, MaxScale = 1, Default = 0.45, },
+				Rough = InstanceInput { SourceOp = "InkChalkX", Source = "Rough", Name = "Rough edges", MinScale = 0, MaxScale = 10, Default = 3, },
+				Grain = InstanceInput { SourceOp = "InkChalkX", Source = "Grain", Name = "Fineness", MinScale = 20, MaxScale = 600, Default = 320, },
+			},
+			Outputs = {
+				MainOutput1 = InstanceOutput { SourceOp = "InkChalkOut", Source = "Output", },
+			},
+			ViewInfo = GroupInfo { Pos = { 0, 0 } },
+			Tools = ordered() {
+				InkChalkEdgeX = FastNoise {
+					NameSet = true,
+					Inputs = { Width = Input { Value = 1920, }, Height = Input { Value = 1080, }, UseFrameFormatSettings = Input { Value = 1, }, GlobalOut = Input { Value = 200000, }, Detail = Input { Value = 2, }, Contrast = Input { Value = 1.6, }, Seethe = Input { Value = 3.1, }, XScale = Input { Value = 320, Expression = "InkChalkX.Grain*0.35", }, },
+					ViewInfo = OperatorInfo { Pos = { 0, 99 } },
+				},
+				InkChalkHoldX = TimeStretcher {
+					NameSet = true,
+					Inputs = { Input = Input { SourceOp = "InkChalkEdgeX", Source = "Output", }, SourceTime = Input { Value = 0, }, InterpolateBetweenFrames = Input { Value = 0, }, },
+					ViewInfo = OperatorInfo { Pos = { 0, 66 } },
+				},
+				InkChalkEdgeY = FastNoise {
+					NameSet = true,
+					Inputs = { Width = Input { Value = 1920, }, Height = Input { Value = 1080, }, UseFrameFormatSettings = Input { Value = 1, }, GlobalOut = Input { Value = 200000, }, Detail = Input { Value = 2, }, Contrast = Input { Value = 1.6, }, Seethe = Input { Value = 41.9, }, XScale = Input { Value = 320, Expression = "InkChalkX.Grain*0.35", }, },
+					ViewInfo = OperatorInfo { Pos = { 110, 99 } },
+				},
+				InkChalkHoldY = TimeStretcher {
+					NameSet = true,
+					Inputs = { Input = Input { SourceOp = "InkChalkEdgeY", Source = "Output", }, SourceTime = Input { Value = 0, }, InterpolateBetweenFrames = Input { Value = 0, }, },
+					ViewInfo = OperatorInfo { Pos = { 110, 66 } },
+				},
+				InkChalkX = Displace {
+					NameSet = true,
+					Inputs = { Amount = Input { Value = 0.45, }, Rough = Input { Value = 3, }, Grain = Input { Value = 320, }, Foreground = Input { SourceOp = "InkChalkHoldX", Source = "Output", }, Type = Input { Value = 1, }, XChannel = Input { Value = 3, }, YChannel = Input { Value = 3, }, XOffset = Input { Value = -0.5, }, YOffset = Input { Value = -0.5, }, LightPower = Input { Value = 0, }, XRefraction = Input { Value = 0.003, Expression = "InkChalkX.Rough/960", }, YRefraction = Input { Value = 0, }, },
+					UserControls = ordered() { Amount = { LINKS_Name = "Chalk", LINKID_DataType = "Number", INPID_InputControl = "SliderControl", INP_MinScale = 0, INP_MaxScale = 1, INP_MinAllowed = 0, INP_Default = 0.45, INP_SplineType = "Default", ICS_ControlPage = "Controls", }, Rough = { LINKS_Name = "Rough edges", LINKID_DataType = "Number", INPID_InputControl = "SliderControl", INP_MinScale = 0, INP_MaxScale = 10, INP_MinAllowed = 0, INP_Default = 3, INP_SplineType = "Default", ICS_ControlPage = "Controls", }, Grain = { LINKS_Name = "Fineness", LINKID_DataType = "Number", INPID_InputControl = "SliderControl", INP_MinScale = 20, INP_MaxScale = 600, INP_MinAllowed = 0, INP_Default = 320, INP_SplineType = "Default", ICS_ControlPage = "Controls", }, },
+					ViewInfo = OperatorInfo { Pos = { 0, 0 } },
+				},
+				InkChalkY = Displace {
+					NameSet = true,
+					Inputs = { Input = Input { SourceOp = "InkChalkX", Source = "Output", }, Foreground = Input { SourceOp = "InkChalkHoldY", Source = "Output", }, Type = Input { Value = 1, }, XChannel = Input { Value = 3, }, YChannel = Input { Value = 3, }, XOffset = Input { Value = -0.5, }, YOffset = Input { Value = -0.5, }, LightPower = Input { Value = 0, }, XRefraction = Input { Value = 0, }, YRefraction = Input { Value = 0.003, Expression = "InkChalkX.Rough/960", }, },
+					ViewInfo = OperatorInfo { Pos = { 110, 0 } },
+				},
+				InkChalkGrain = FastNoise {
+					NameSet = true,
+					Inputs = { Width = Input { Value = 1920, }, Height = Input { Value = 1080, }, UseFrameFormatSettings = Input { Value = 1, }, GlobalOut = Input { Value = 200000, }, Detail = Input { Value = 2, }, Contrast = Input { Value = 1.6, }, Seethe = Input { Value = 17.7, }, XScale = Input { Value = 320, Expression = "InkChalkX.Grain", }, },
+					ViewInfo = OperatorInfo { Pos = { 220, 132 } },
+				},
+				InkChalkHoles = BrightnessContrast {
+					NameSet = true,
+					Inputs = { Input = Input { SourceOp = "InkChalkGrain", Source = "Output", }, Low = Input { Value = 0.3, Expression = "0.55*InkChalkX.Amount-0.01", }, High = Input { Value = 0.55, Expression = "0.55*InkChalkX.Amount+0.001+0.25*min(1,InkChalkX.Amount*4)", }, ClipBlack = Input { Value = 1, }, ClipWhite = Input { Value = 1, }, Alpha = Input { Value = 1, }, },
+					ViewInfo = OperatorInfo { Pos = { 220, 99 } },
+				},
+				InkChalkHold = TimeStretcher {
+					NameSet = true,
+					Inputs = { Input = Input { SourceOp = "InkChalkHoles", Source = "Output", }, SourceTime = Input { Value = 0, }, InterpolateBetweenFrames = Input { Value = 0, }, },
+					ViewInfo = OperatorInfo { Pos = { 220, 66 } },
+				},
+				InkChalkEmpty = Background {
+					NameSet = true,
+					Inputs = { Width = Input { Value = 1920, }, Height = Input { Value = 1080, }, UseFrameFormatSettings = Input { Value = 1, }, GlobalOut = Input { Value = 200000, }, TopLeftRed = Input { Value = 0, }, TopLeftGreen = Input { Value = 0, }, TopLeftBlue = Input { Value = 0, }, TopLeftAlpha = Input { Value = 0, }, },
+					ViewInfo = OperatorInfo { Pos = { 220, -33 } },
+				},
+				InkChalkOut = Merge {
+					NameSet = true,
+					Inputs = { Background = Input { SourceOp = "InkChalkEmpty", Source = "Output", }, Foreground = Input { SourceOp = "InkChalkY", Source = "Output", }, EffectMask = Input { SourceOp = "InkChalkHold", Source = "Output", }, PerformDepthMerge = Input { Value = 0, }, },
+					ViewInfo = OperatorInfo { Pos = { 220, 0 } },
+				},
+			},
+		},
+	},
+	ActiveTool = "InkChalk",
+}

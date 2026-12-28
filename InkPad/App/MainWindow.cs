@@ -394,7 +394,9 @@ public class MainWindow : Window
         _sending = true; string? map = null;
         try
         {
-            map = NewMap(); await _resolve.Send(_ed.Page.Name, l, Even, Secs, map, step => _send.Content = step + "..."); Say("On your timeline, at the playhead.");
+            map = NewMap(); await _resolve.Send(_ed.Page.Name, l, Even, Secs, map, step => _send.Content = step + "...");
+            bool news = false; try { news = ResolveLink.InstallEffects(); } catch (Exception e) { Log.Write("effects: " + e.Message); }
+            Say(news ? "On your timeline. Ink Chalk and Ink Wobble will be in Resolve's Effects after you restart it." : "On your timeline, at the playhead.");
         }
         catch (Exception e)
         {

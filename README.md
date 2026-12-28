@@ -37,6 +37,15 @@ Open it in Fusion to find:
 
 InkPad sends lines and nothing else. Add any effect after a color to style only that color, or after the last Merge to style everything. Effects dropped on the clip on the Edit page also style everything.
 
+### Ink Chalk and Ink Wobble
+
+Two effects that come with InkPad and are never part of a page. The first **Send to Resolve** installs them, and Resolve lists them after a restart, under Effects in the InkPad folder. Add them to a clip on the Edit page, or after any node in Fusion.
+
+| Effect | Sliders |
+|---|---|
+| Ink Chalk | Chalk (how much is worn away), Rough edges, Fineness |
+| Ink Wobble | Amount, Fineness, Redraws per second |
+
 Keep the `lines.png` files in the exports folder, because the compositions read them. To change a page you've already sent, send it again.
 
 **Advanced** has the same nodes to paste by hand, a finished see-through video, PNG and SVG.
@@ -76,6 +85,7 @@ In the app: V select, P pen, H highlighter, E eraser, T type, L line, A arrow, R
 | `App/Native.cs` | Direct calls to Windows: hotkeys, click-through, screenshots |
 | `App/Updater.cs` | Finds, checks and starts updates |
 | `App/ResolveLink.cs`, `Assets/resolve.lua` | Send to Resolve |
+| `Assets/Ink Chalk.setting`, `Assets/Ink Wobble.setting` | The two effects |
 | `App/ObsFeed.cs` | The live view for OBS |
 | `App/MainWindow.cs`, `App/Ui.cs` | The main window and shared controls |
 
