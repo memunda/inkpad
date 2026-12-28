@@ -114,6 +114,9 @@ public static class InkMap
     // Red runs from .9 (first) down to .1 (last), which leaves room either side for the soft front edge.
     public static double Red(double when) => .9 - .8 * when;
 
+    // How far the pen travels over the whole page, in pixels.
+    public static double Length(IReadOnlyList<Stroke> strokes, int w) => strokes.Sum(s => Curve.Of(s).Total) * w / Sheet.W;
+
     // Colors are listed bottom to top: highlighters, then inks in the order they were first used.
     public static List<Ink> Save(string file, IReadOnlyList<Stroke> strokes, bool even, int w, int h)
     {

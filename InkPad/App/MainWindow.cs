@@ -412,7 +412,7 @@ public class MainWindow : Window
         try
         {
             bool even = Even; var file = NewMap(); double secs = Secs, fps = (double)Fps.Rate / Fps.Scale;
-            await Copy((await Task.Run(() => Export.Fusion(file, InkMap.Save(file, l, even, 1920, 1080), secs, fps))).Text); Say("Copied. Paste in Fusion and connect the last node to MediaOut1.");
+            await Copy((await Task.Run(() => Export.Fusion(file, InkMap.Save(file, l, even, 1920, 1080), secs, fps, InkMap.Length(l, 1920)))).Text); Say("Copied. Paste in Fusion and connect the last node to MediaOut1.");
         }
         catch (Exception e) { Log.Write("fusion: " + e); Say("That couldn't be copied: " + e.Message); }
     }

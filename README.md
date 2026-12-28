@@ -32,7 +32,7 @@ The page lands as a Fusion composition on the first free track above your clips.
 Open it in Fusion to find:
 
 - one node per color, with just its color
-- **Progress**, one control for all colors, with a keyframe where the writing starts and one where it ends
+- **Progress**, one control for all colors, with a keyframe where the writing starts and one where it ends. Its **Soft tip** slider feathers the end that's being drawn (0 is crisp)
 - plain Merges that stack the colors. Where two colors cross, the later one in the row is on top.
 
 InkPad sends lines and nothing else. Add any effect after a color to style only that color, or after the last Merge to style everything. Effects dropped on the clip on the Edit page also style everything.

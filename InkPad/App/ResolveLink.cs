@@ -33,7 +33,7 @@ public class ResolveLink
         if (w < 16 || h < 16 || fps < 1) throw new Trouble("Resolve gave a timeline size InkPad can't use.");
         var (rate, scale) = Exact(fps); int frames = (int)Math.Ceiling(Math.Ceiling((seconds + 15) / 30) * 30 * rate / scale);
         step("Drawing the lines"); Directory.CreateDirectory(_work); var id = Sheet.NewId(); var nodesFile = Path.Combine(_work, "page.setting");
-        var nodes = await Task.Run(() => { var n = Export.Fusion(mapFile, InkMap.Save(mapFile, strokes, even, w, w * 9 / 16), seconds, (double)rate / scale); File.WriteAllText(nodesFile, n.Text); return n; });
+        var nodes = await Task.Run(() => { var n = Export.Fusion(mapFile, InkMap.Save(mapFile, strokes, even, w, w * 9 / 16), seconds, (double)rate / scale, InkMap.Length(strokes, w)); File.WriteAllText(nodesFile, n.Text); return n; });
         var blank = await Task.Run(() => Blank(w, h, rate, scale, frames));
         step("Sending"); var done = await Ask("send", $"frames = {frames}, id = {Q(id)}, blank = {Q(blank)}, nodes = {Q(nodesFile)}, map = {Q(mapFile)}, name = {Q(name)}, last = {Q(nodes.Last)}, colors = {{ {string.Join(", ", nodes.Colors.Select(Q))} }}, wires = {{ {string.Join(", ", nodes.Wires.Select(x => $"{{ {Q(x.To)}, {Q(x.Input)}, {Q(x.From)} }}"))} }}");
         return (int)Num(done[1]);
